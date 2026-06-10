@@ -1,0 +1,1357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Adversarial Co-Evolution in Multi-Agent RL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<!-- interactive 3D (.glb) — needs internet (CDN) + serve over http (not file://) -->
+<script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.0.0/model-viewer.min.js"></script>
+<!-- three.js (for the chase 3D scene) -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+}}
+</script>
+<style>
+/* =========================================================
+   THEME — Light deck + dark code IDE
+   ========================================================= */
+:root{
+  --bg:#ffffff; --bg2:#f5f6f8; --ink:#15171c; --ink2:#444a55; --dim:#8b909b; --line:#e7e9ee;
+  --accent:#2f6df0;        /* primary blue */
+  --deer:#1f9d57;          /* deer green */
+  --tiger:#ef6c2e;         /* tiger orange */
+  --accent-soft:rgba(47,109,240,.10);
+  /* code editor (dark, kept) */
+  --cbg:#1e1e1e; --cbar:#323233; --cfg:#d4d4d4; --cdim:#858585;
+  --ckw:#c586c0; --cfn:#dcdcaa; --ct:#4ec9b0; --cstr:#ce9178; --ccmt:#6a9955; --cnum:#b5cea8; --cblue:#569cd6; --corange:#ff9e64;
+  --font-display:'Sora','IBM Plex Sans KR',sans-serif;
+  --font-body:'IBM Plex Sans','IBM Plex Sans KR',sans-serif;
+  --font-mono:'JetBrains Mono',monospace;
+  --ease:cubic-bezier(0.16,1,0.3,1);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+
+/* ===== viewport-base (mandatory) ===== */
+html,body{height:100%;overflow-x:hidden}
+html{scroll-snap-type:y mandatory;scroll-behavior:smooth}
+.slide{width:100vw;height:100vh;height:100dvh;overflow:hidden;scroll-snap-align:start;display:flex;flex-direction:column;position:relative}
+.slide-content{flex:1;display:flex;flex-direction:column;justify-content:center;max-height:100%;overflow:hidden;padding:var(--slide-padding)}
+:root{
+  --title-size:clamp(1.9rem,5.4vw,4.6rem); --h2-size:clamp(2.1rem,5.2vw,4.1rem);
+  --h3-size:clamp(1.35rem,3.4vw,2.5rem); --body-size:clamp(1.2rem,2.4vw,1.9rem);
+  --small-size:clamp(0.95rem,1.55vw,1.35rem); --slide-padding:clamp(1.1rem,3vw,2.6rem);
+}
+img,.image-container{max-width:100%;max-height:min(50vh,400px);object-fit:contain}
+@media (max-height:700px){:root{--slide-padding:clamp(0.8rem,3vw,2rem);--h2-size:clamp(1.1rem,3vw,1.9rem)}}
+@media (max-height:600px){:root{--slide-padding:clamp(0.6rem,2.5vw,1.5rem);--body-size:clamp(0.72rem,1.2vw,0.95rem)}.nav-dots,.keyboard-hint{display:none}}
+@media (max-width:600px){.two-col,.agents-grid,.cw-split,.cards-3,.cards-2{grid-template-columns:1fr!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.2s!important}html{scroll-behavior:auto}}
+
+/* ===== GLOBAL (light) ===== */
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-weight:600}
+.slide{background:
+  radial-gradient(1200px 600px at 8% -8%, rgba(47,109,240,.06), transparent 60%),
+  radial-gradient(1000px 600px at 108% 110%, rgba(31,157,87,.06), transparent 60%),
+  var(--bg)}
+/* (background dot-grid removed for a clean look) */
+
+.kicker{font-family:var(--font-mono);color:var(--accent);font-size:var(--small-size);letter-spacing:.1em;text-transform:uppercase;margin-bottom:.9rem;font-weight:500}
+.kicker .num{display:inline-block;background:var(--accent);color:#fff;border-radius:6px;padding:.05em .5em;margin-right:.5em}
+h2.title{font-family:var(--font-display);font-weight:700;font-size:var(--h2-size);letter-spacing:-.02em;line-height:1.12;margin-bottom:.3em;color:var(--ink)}
+h2.title .deer{color:var(--deer)} h2.title .tiger{color:var(--tiger)} h2.title .ac{color:var(--accent)}
+.lead{color:var(--ink2);font-size:var(--body-size);line-height:1.6;font-weight:600;max-width:88ch}
+.lead b{color:var(--ink);font-weight:600}
+
+/* on-enter reveal */
+.reveal{opacity:0;transform:translateY(24px);transition:opacity .7s var(--ease),transform .7s var(--ease)}
+.slide.visible .reveal{opacity:1;transform:none}
+.slide.visible .reveal:nth-child(1){transition-delay:.05s}
+.slide.visible .reveal:nth-child(2){transition-delay:.16s}
+.slide.visible .reveal:nth-child(3){transition-delay:.27s}
+.slide.visible .reveal:nth-child(4){transition-delay:.38s}
+.d1{transition-delay:.1s!important}.d2{transition-delay:.25s!important}.d3{transition-delay:.4s!important}.d4{transition-delay:.55s!important}
+
+/* step reveal (key-press): elements appear when current step >= data-show */
+[data-show]{opacity:0;transform:translateY(22px) scale(.98);transition:opacity .55s var(--ease),transform .55s var(--ease)}
+[data-show].shown{opacity:1;transform:none}
+.step-ind{position:absolute;bottom:clamp(1rem,3vh,2rem);left:50%;transform:translateX(-50%);display:flex;gap:.45rem;z-index:5}
+.step-ind .sd{width:8px;height:8px;border-radius:50%;background:var(--line);transition:all .3s}
+.step-ind .sd.on{background:var(--accent);width:22px;border-radius:5px}
+
+/* ===== TITLE ===== */
+.title-slide{align-items:center;justify-content:center;text-align:center}
+.tcenter{padding:var(--slide-padding);max-width:min(94vw,1150px);z-index:2}
+.tcenter .eyebrow{font-family:var(--font-mono);color:var(--accent);font-weight:500;letter-spacing:.16em;text-transform:uppercase;font-size:clamp(.62rem,1.3vw,.85rem);margin-bottom:clamp(1rem,3vh,1.8rem)}
+.tcenter h1{font-family:var(--font-display);font-weight:800;line-height:1.2;font-size:clamp(1.5rem,3.9vw,3rem);letter-spacing:-.02em;color:var(--ink)}
+.tcenter .eyebrow{font-size:clamp(.72rem,1.5vw,1rem)}
+.tcenter h1 .hl{background:linear-gradient(120deg,var(--deer),var(--accent),var(--tiger));-webkit-background-clip:text;background-clip:text;color:transparent}
+.tcenter .subtitle{font-family:var(--font-body);color:var(--dim);font-weight:400;font-size:clamp(.95rem,1.9vw,1.35rem);margin-top:clamp(.6rem,1.6vh,1rem)}
+.tcenter .creatures{margin-top:clamp(1rem,3vh,1.8rem);font-size:clamp(1.6rem,5vw,3rem)}
+.tcenter .rule{width:clamp(70px,9vw,140px);height:3px;background:linear-gradient(90deg,var(--deer),var(--accent),var(--tiger));margin:clamp(1.4rem,4vh,2.6rem) auto;border-radius:2px}
+.tcenter .author{font-family:var(--font-mono);font-size:clamp(.85rem,1.8vw,1.2rem);color:var(--ink)}
+.tcenter .author .id{color:var(--accent);font-weight:700}
+.tcenter .hintline{margin-top:clamp(1.2rem,3vh,2rem);font-family:var(--font-mono);font-size:clamp(.58rem,1.1vw,.75rem);color:var(--dim)}
+.kbd{border:1px solid var(--line);border-radius:5px;padding:.12em .5em;color:var(--ink2);background:var(--bg2);font-family:var(--font-mono)}
+
+/* ===== RL typographic morph (slide 2) — step-driven (arrow key) ===== */
+.rl-intro .slide-content{justify-content:flex-start;align-items:center;text-align:center;padding-top:clamp(2.5rem,11vh,8rem)}
+.rl-morph{font-family:var(--font-display);font-weight:800;white-space:nowrap;line-height:1.1;
+  font-size:clamp(2.2rem,6.5vw,4.6rem);letter-spacing:-.02em;color:var(--ink);
+  transform-origin:center center;transition:transform 2s var(--ease)}
+.rl-morph .ll{color:var(--accent)}
+.rl-morph .rest{display:inline-block;overflow:hidden;max-width:12em;opacity:1;vertical-align:bottom;
+  transition:max-width 2.6s var(--ease),opacity 2s var(--ease)}
+/* step 1 only: big collapsed "RL"; step 2+ : full phrase (default) */
+.rl-intro[data-cur="1"] .rl-morph{transform:scale(3)}
+.rl-intro[data-cur="1"] .rl-morph .rest{max-width:0;opacity:0}
+/* dog-training analogy scene */
+.dog-scene{flex:0 0 auto;display:flex;align-items:center;justify-content:center;gap:clamp(1rem,4vw,3.5rem);margin-top:clamp(1rem,3vh,2rem)}
+.dog-wrap{position:relative;display:flex;align-items:center;justify-content:center}
+.dog-img{max-height:min(40vh,340px);max-width:100%;border-radius:18px;box-shadow:0 18px 50px rgba(20,30,60,.16);object-fit:cover}
+.dog-ph{display:flex;align-items:center;justify-content:center;font-size:clamp(3rem,9vw,6rem);width:clamp(180px,26vw,320px);height:clamp(180px,26vw,320px);background:var(--bg2);border-radius:18px}
+.dog-wrap .q{position:absolute;font-family:var(--font-display);font-weight:800;color:var(--accent);font-size:clamp(1.4rem,3.6vw,2.8rem);animation:qfloat 2s ease-in-out infinite}
+.dog-wrap .q1{top:-7%;left:-9%}.dog-wrap .q2{top:6%;right:-11%;animation-delay:.4s}.dog-wrap .q3{bottom:-2%;left:-3%;animation-delay:.8s}
+@keyframes qfloat{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(-9px);opacity:1}}
+.dog-arrow{font-family:var(--font-display);font-weight:800;color:var(--ink2);font-size:clamp(2.4rem,7vw,4.5rem)}
+
+/* ===== LAYOUT HELPERS ===== */
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:clamp(1.2rem,3.5vw,3.5rem);align-items:center;flex:1;min-height:0;margin-top:clamp(.6rem,2vh,1.4rem)}
+.cards-3{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(.7rem,1.6vw,1.2rem)}
+.cards-2{display:grid;grid-template-columns:1fr 1fr;gap:clamp(.8rem,1.8vw,1.4rem)}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:clamp(1rem,2vw,1.6rem);box-shadow:0 10px 30px rgba(20,30,60,.05)}
+.card .ci{font-size:clamp(1.5rem,3.4vw,2.4rem);margin-bottom:.5rem}
+.card h4{font-family:var(--font-display);font-weight:600;font-size:var(--h3-size);margin-bottom:.35rem;color:var(--ink)}
+.card p{color:var(--ink2);font-size:var(--small-size);line-height:1.55}
+.card .big{font-family:var(--font-display);font-weight:800;font-size:clamp(1.6rem,4vw,2.6rem);line-height:1}
+/* reference cards with document photos */
+.ref-card{display:flex;flex-direction:column;align-items:center;text-align:center;background:#fff;border:1px solid var(--line);border-radius:16px;padding:clamp(1rem,2vw,1.6rem);box-shadow:0 12px 30px rgba(20,30,60,.06)}
+.ref-card img{height:clamp(150px,30vh,300px);width:auto;max-width:100%;object-fit:contain;border-radius:8px;margin-bottom:1rem;box-shadow:0 10px 28px rgba(20,30,60,.16)}
+.ref-card .ref-ph{height:clamp(150px,30vh,300px);display:flex;align-items:center;justify-content:center;font-size:clamp(3rem,8vw,5rem);margin-bottom:1rem}
+.ref-card h4{font-family:var(--font-display);font-weight:700;font-size:var(--h3-size);margin-bottom:.3rem}
+.ref-card p{color:var(--ink2);font-size:var(--small-size);line-height:1.5}
+.ref-card .use{margin-top:.55rem;font-family:var(--font-mono);font-size:clamp(.72rem,1.15vw,.92rem);color:var(--accent)}
+.bullets{list-style:none;display:flex;flex-direction:column;gap:clamp(.55rem,1.5vh,1.05rem)}
+.bullets li{font-size:var(--body-size);line-height:1.5;padding-left:1.7em;position:relative;color:var(--ink2)}
+.bullets li::before{content:"";position:absolute;left:0;top:.55em;width:.7em;height:.7em;border-radius:3px;background:var(--accent)}
+.bullets li b{color:var(--ink);font-weight:600}.bullets li .hl{color:var(--accent);font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:.4em;font-family:var(--font-mono);font-size:var(--small-size);background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:.3em .8em;color:var(--ink2)}
+
+.formula{font-family:var(--font-mono);background:var(--bg2);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:clamp(1rem,2.2vw,1.5rem);font-size:clamp(.78rem,1.5vw,1.05rem);color:var(--ink);line-height:1.8}
+.formula .c{color:var(--dim)} .formula .g{color:var(--deer)} .formula .o{color:var(--tiger)} .formula .b{color:var(--accent)}
+
+/* ===== RL LOOP diagram ===== */
+.rl-loop{display:flex;align-items:center;justify-content:center;gap:clamp(.5rem,1.6vw,1.3rem);flex-wrap:wrap;margin-top:clamp(.8rem,3vh,2rem)}
+.node{background:#fff;border:2px solid var(--accent);border-radius:18px;padding:clamp(.9rem,2vw,1.6rem) clamp(1.1rem,2.6vw,2rem);text-align:center;min-width:clamp(120px,16vw,190px);box-shadow:0 12px 30px rgba(47,109,240,.10)}
+.node.env{border-color:var(--deer);box-shadow:0 12px 30px rgba(31,157,87,.10)}
+.node .ni{font-size:clamp(1.6rem,3.6vw,2.6rem)}
+.node .nt{font-family:var(--font-display);font-weight:600;font-size:var(--body-size);margin-top:.25rem;color:var(--ink)}
+.node .ns{color:var(--dim);font-size:.8em;font-weight:300}
+.arrow{font-family:var(--font-mono);font-size:var(--small-size);text-align:center;color:var(--dim)}
+.arrow .lab{display:block;color:var(--accent);margin-bottom:.15rem;font-weight:500}
+.arrow .ln{font-size:1.6em;color:var(--accent);animation:pulse 1.8s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.5;transform:translateX(0)}50%{opacity:1;transform:translateX(4px)}}
+
+/* ===== CREATURE SCENE (3D) ===== */
+.scene{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:clamp(1rem,3vw,2.5rem);margin-top:clamp(.5rem,2vh,1rem);position:relative}
+.creature{display:flex;flex-direction:column;min-height:0;background:linear-gradient(180deg,#fff,var(--bg2));border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 14px 40px rgba(20,30,60,.06);position:relative}
+.creature model-viewer{width:100%;flex:1;min-height:0;background:transparent}
+.creature .poster-fb{display:flex;align-items:center;justify-content:center;height:100%;font-size:clamp(2.5rem,8vw,5rem)}
+/* bare models — no card, just rotating on the slide background */
+.scene .bare-model{width:100%;height:100%;min-height:0;background:transparent;--poster-color:transparent}
+.scene .bare-model .poster-fb{display:flex;align-items:center;justify-content:center;height:100%;font-size:clamp(3rem,9vw,6rem)}
+.creature .cap{padding:clamp(.7rem,1.7vw,1.2rem);border-top:1px solid var(--line);background:#fff}
+.creature .cap h3{font-family:var(--font-display);font-weight:700;font-size:var(--h3-size);margin-bottom:.5rem}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem}
+.chips .chip{font-family:var(--font-mono);font-size:clamp(.74rem,1.2vw,.98rem);color:var(--ink2);border:1px solid var(--line);border-radius:7px;padding:.3em .7em;background:var(--bg2)}
+.chips .chip b{color:var(--accent)}
+.chase-arrow{position:absolute;top:42%;left:50%;transform:translateX(-50%);font-family:var(--font-mono);font-weight:700;color:var(--tiger);font-size:clamp(1rem,2.5vw,1.6rem);z-index:6;display:flex;align-items:center;gap:.3em}
+.chase-arrow .dash{font-size:1.4em;animation:dash 1s linear infinite}
+@keyframes dash{0%{transform:translateX(-6px)}100%{transform:translateX(6px)}}
+
+/* ===== THE CHASE 3D scene (three.js) ===== */
+.chase-slide{overflow:hidden;background:linear-gradient(180deg,#dff1ff 0%,#eef8ff 55%,#f5fbff 100%)}
+.chase-slide canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+.chase-ground{position:absolute;left:0;right:0;bottom:0;height:42%;z-index:0;
+  background:linear-gradient(180deg,#5cc26b 0%,#2f9e4f 100%)}
+.chase-ground::before{content:"";position:absolute;top:-9px;left:0;right:0;height:18px;background:#74d484;border-radius:50% 50% 0 0 / 100% 100% 0 0}
+.chase-slide .slide-content{position:relative;z-index:2;justify-content:flex-start;align-items:center;text-align:center;padding-top:clamp(2rem,9vh,6rem)}
+.pack{position:absolute;bottom:7%;z-index:3;display:flex;align-items:flex-end;gap:clamp(2.5rem,9vw,8rem);white-space:nowrap;animation:packRun 5s linear infinite}
+.pack .runner3d{width:clamp(200px,26vw,400px);height:clamp(170px,34vh,360px);background:transparent;--poster-color:transparent}
+.pack .deer{animation:bob .34s ease-in-out infinite alternate}
+.pack .tiger{animation:bob .34s ease-in-out infinite alternate .12s}
+@keyframes packRun{0%{left:100%}100%{left:-80%}}
+@keyframes bob{from{transform:translateY(0)}to{transform:translateY(-16px)}}
+
+/* ===== FOV (vision) viz ===== */
+.fov-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:clamp(1.5rem,4vw,4rem);align-items:center;margin-top:1rem}
+.fov-card{text-align:center}
+.fov-card svg{width:100%;height:auto;max-height:min(42vh,360px)}
+.fov-card h3{font-family:var(--font-display);font-weight:700;font-size:var(--h3-size);margin-top:.6rem}
+.fov-card .stat{font-family:var(--font-mono);font-size:clamp(1.05rem,2vw,1.65rem);color:var(--ink2);margin-top:.5rem}
+
+/* ===== REWARD viz ===== */
+.reward-grid{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:clamp(1rem,3vw,2.5rem);align-items:stretch;margin-top:1rem}
+.rw{background:#fff;border:1px solid var(--line);border-radius:18px;padding:clamp(1rem,2.3vw,1.8rem);display:flex;flex-direction:column;gap:.8rem;box-shadow:0 12px 30px rgba(20,30,60,.05)}
+.rw h3{font-family:var(--font-display);font-weight:700;font-size:var(--h3-size)}
+.rw .row{display:flex;align-items:center;justify-content:space-between;gap:.6rem;font-size:var(--body-size);color:var(--ink2);padding:.5em .8em;border-radius:10px;background:var(--bg2)}
+.rw .row .val{font-family:var(--font-mono);font-weight:700}
+.val.plus{color:var(--deer)} .val.minus{color:var(--tiger)}
+.rw{text-align:center}
+.rw .goal{color:var(--dim);font-size:clamp(.95rem,1.7vw,1.3rem);font-weight:600;margin-top:-.2rem}
+.timer-banner{display:inline-flex;align-items:center;gap:.5em;background:var(--accent-soft);border:2px solid var(--accent);border-radius:999px;padding:.45em 1.4em;font-family:var(--font-display);font-weight:700;font-size:clamp(1.2rem,2.8vw,2.1rem);color:var(--accent)}
+.timer-banner b{color:var(--ink)}
+
+/* ===== EDITOR / CODE (dark, on light slide) ===== */
+.code-slide .slide-content{padding:clamp(1rem,3.2vw,2.6rem)}
+.cw-head{margin-bottom:clamp(.6rem,1.6vh,1rem)}
+.cw-split{flex:1;display:grid;grid-template-columns:1.05fr .95fr;gap:clamp(1rem,2.4vw,2rem);min-height:0;align-items:stretch}
+.editor{border-radius:14px;overflow:hidden;background:var(--cbg);border:1px solid #2a2a2a;box-shadow:0 24px 60px rgba(20,30,60,.18);display:flex;flex-direction:column;min-height:0}
+.titlebar{display:flex;align-items:center;gap:.5rem;background:var(--cbar);padding:clamp(.45rem,1.1vh,.7rem) clamp(.7rem,1.5vw,1rem)}
+.dot{width:11px;height:11px;border-radius:50%}.r{background:#ff5f56}.y{background:#ffbd2e}.g{background:#27c93f}
+.fname{font-family:var(--font-mono);color:var(--cdim);font-size:clamp(.6rem,1.1vw,.78rem);margin-left:.6rem}
+.code{font-family:var(--font-mono);padding:clamp(.7rem,1.8vh,1.2rem) 0;font-size:clamp(.85rem,1.45vw,1.15rem);line-height:1.9;color:var(--cfg);overflow:hidden;font-weight:400}
+.cl{display:flex;padding:0 clamp(.7rem,1.5vw,1.1rem);transition:background .35s,box-shadow .35s,opacity .35s}
+.cl .ln{color:#5a5a5a;width:2.3em;text-align:right;margin-right:1.2em;user-select:none;flex:none}
+.cl.hl{background:linear-gradient(90deg,rgba(86,156,214,.18),transparent);box-shadow:inset 3px 0 0 var(--cblue)}
+.cl.dim{opacity:.38}
+.k{color:var(--ckw)}.f{color:var(--cfn)}.t{color:var(--ct)}.s{color:var(--cstr)}.c{color:var(--ccmt)}.n{color:var(--cnum)}.b{color:var(--cblue)}.o{color:var(--corange)}
+.explain{display:flex;flex-direction:column;justify-content:center;position:relative;min-height:0}
+.exp-stack{position:relative;flex:1;display:flex;align-items:center}
+.exp{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;opacity:0;transform:translateY(16px);transition:opacity .4s var(--ease),transform .4s var(--ease);pointer-events:none}
+.exp.active{opacity:1;transform:none}
+.exp .enum{font-family:var(--font-mono);color:var(--accent);font-size:clamp(1.4rem,3.4vw,2.3rem);font-weight:700;line-height:1;margin-bottom:.5rem}
+.exp h3{font-family:var(--font-display);font-size:var(--h3-size);font-weight:700;margin-bottom:.55rem;color:var(--ink)}
+.exp p{color:var(--ink2);font-size:var(--body-size);line-height:1.65}
+.exp code{font-family:var(--font-mono);color:var(--accent);background:var(--accent-soft);padding:.05em .35em;border-radius:5px;font-size:.92em}
+
+/* ===== PPO clip viz ===== */
+.clipviz{margin-top:clamp(.8rem,2.5vh,1.6rem);background:#fff;border:1px solid var(--line);border-radius:16px;padding:clamp(1rem,2.5vw,1.8rem);box-shadow:0 12px 30px rgba(20,30,60,.05)}
+.clipbar{position:relative;height:clamp(40px,6vh,56px);background:var(--bg2);border-radius:10px;overflow:hidden;margin:.9rem 0}
+.clipband{position:absolute;top:0;bottom:0;left:35%;width:30%;background:linear-gradient(90deg,rgba(31,157,87,.18),rgba(47,109,240,.18));border-left:2px dashed var(--deer);border-right:2px dashed var(--deer)}
+.clipmark{position:absolute;top:50%;transform:translate(-50%,-50%);width:18px;height:18px;border-radius:50%;background:var(--tiger);box-shadow:0 0 0 5px rgba(239,108,46,.18);left:50%;animation:clipmove 4.5s var(--ease) infinite}
+@keyframes clipmove{0%{left:50%}25%{left:82%}50%{left:64%}75%{left:18%}100%{left:50%}}
+.clipscale{display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:var(--small-size);color:var(--dim)}
+
+/* ===== media placeholder ===== */
+.media-ph{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;border:2px dashed var(--line);border-radius:16px;background:var(--bg2);margin-top:1rem;position:relative;overflow:hidden}
+.media-ph .inner{text-align:center;z-index:2}
+.media-ph .picon{font-size:clamp(2rem,6vw,4rem);margin-bottom:.5rem}
+.media-ph .ptext{color:var(--ink2);font-size:var(--body-size);font-weight:500}
+.media-ph .psub{color:var(--dim);font-family:var(--font-mono);font-size:var(--small-size);margin-top:.35rem}
+.media-row{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(.7rem,1.6vw,1.2rem);margin-top:1rem}
+.media-row.five{grid-template-columns:repeat(5,1fr);gap:clamp(.5rem,1.1vw,.9rem)}
+.media-row .media-ph{margin-top:0}
+.media-cap{position:absolute;bottom:.6rem;left:0;right:0;text-align:center;font-family:var(--font-mono);font-size:var(--small-size);color:var(--accent);z-index:3;font-weight:500}
+.media-ph video.mvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:1;background:#000}
+.thumb-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:1fr;gap:clamp(.7rem,1.6vw,1.2rem);margin-top:1rem}
+.thumb{border:2px dashed var(--line);border-radius:14px;background:var(--bg2);display:flex;align-items:center;justify-content:center;flex-direction:column;color:var(--dim);font-family:var(--font-mono);font-size:var(--small-size);position:relative}
+.thumb .pi{font-size:clamp(1.4rem,3vw,2rem);color:var(--tiger)}
+
+/* ===== graph ===== */
+.graph-wrap{flex:1;min-height:0;display:flex;gap:clamp(1rem,2.5vw,2rem);margin-top:1rem;align-items:center}
+.graph-img{flex:1.35;min-width:0;display:flex;align-items:center;justify-content:center;height:100%}
+.graph-img img{max-height:min(64vh,540px);max-width:100%;border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(20,30,60,.08)}
+.graph-img .ph{width:100%;height:78%;border:2px dashed var(--line);border-radius:12px;display:flex;align-items:center;justify-content:center;color:var(--dim);font-family:var(--font-mono);font-size:var(--small-size);text-align:center;padding:1rem}
+.graph-note{flex:1;min-width:0}
+
+/* ===== two-brains (multi-agent) ===== */
+.brains{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:clamp(1rem,4vw,4rem);margin-top:1rem;position:relative}
+.brain{text-align:center;background:#fff;border:2px solid var(--line);border-radius:20px;padding:clamp(1rem,2.5vw,2rem);min-width:clamp(140px,20vw,240px);box-shadow:0 14px 40px rgba(20,30,60,.06)}
+.brain.deer{border-color:var(--deer)} .brain.tiger{border-color:var(--tiger)}
+.brain .bi{font-size:clamp(2rem,5vw,3.4rem)}
+.brain h3{font-family:var(--font-display);font-weight:700;font-size:var(--h3-size);margin:.3rem 0}
+.brain .ac{display:flex;gap:.4rem;justify-content:center;margin-top:.6rem}
+.brain .ac span{font-family:var(--font-mono);font-size:var(--small-size);background:var(--bg2);border:1px solid var(--line);border-radius:7px;padding:.25em .5em}
+.vs-mid{display:flex;flex-direction:column;align-items:center;gap:.5rem;font-family:var(--font-mono);color:var(--dim);font-size:var(--small-size)}
+.vs-mid .swords{font-size:clamp(1.6rem,4vw,2.6rem)}
+.vs-mid .updn{color:var(--accent);font-weight:700}
+
+/* ===== ACTOR & CRITIC motion-graphic slide ===== */
+.ac-slide .slide-content{position:relative;justify-content:center;align-items:center}
+.ac-stage1{display:flex;flex-direction:column;align-items:center;gap:clamp(.8rem,2.5vh,1.6rem);transition:opacity .5s var(--ease)}
+.ac-slide[data-cur="3"] .ac-stage1{opacity:0;pointer-events:none}
+.ac-creatures{display:flex;justify-content:center;align-items:flex-end;gap:clamp(2rem,9vw,8rem);transition:transform .8s var(--ease)}
+.ac-slide[data-cur="2"] .ac-creatures{transform:scale(.72) translateY(-6%)}
+.ac-unit{display:flex;flex-direction:column;align-items:center}
+.ac-mv{width:clamp(220px,30vw,440px);height:clamp(200px,44vh,440px);background:transparent;--poster-color:transparent}
+.ac-mv .poster-fb{display:flex;align-items:center;justify-content:center;height:100%;font-size:clamp(3rem,9vw,6rem)}
+.ac-labels{display:flex;gap:.55rem;margin-top:.4rem;opacity:0;transform:translateY(12px);transition:opacity .5s var(--ease) .2s,transform .5s var(--ease) .2s}
+.ac-slide[data-cur="2"] .ac-labels,.ac-slide[data-cur="3"] .ac-labels{opacity:1;transform:none}
+.ac-labels .lab{font-family:var(--font-mono);font-weight:700;font-size:clamp(1.1rem,2.5vw,1.9rem);padding:.28em .9em;border-radius:9px}
+.ac-labels .actor{color:var(--accent);background:var(--accent-soft);border:2px solid var(--accent)}
+.ac-labels .critic{color:var(--deer);background:rgba(31,157,87,.12);border:2px solid var(--deer)}
+.ac-caption{font-size:clamp(1.45rem,3vw,2.5rem);color:var(--ink);text-align:center;opacity:0;transform:translateY(12px);transition:opacity .5s var(--ease) .35s,transform .5s var(--ease) .35s}
+.ac-slide[data-cur="2"] .ac-caption{opacity:1;transform:none}
+.ac-caption .t-actor{color:var(--accent)} .ac-caption .t-critic{color:var(--deer)}
+.ac-stage2{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:clamp(1rem,3vh,2rem);padding:clamp(1rem,3vw,3rem);opacity:0;pointer-events:none;transition:opacity .6s var(--ease) .15s}
+.ac-slide[data-cur="3"] .ac-stage2{opacity:1;pointer-events:auto}
+.ac-cols{display:grid;grid-template-columns:1fr 1fr;gap:clamp(1.5rem,5vw,5rem);align-items:start}
+.ac-col{text-align:center}
+.ac-col .ic{font-size:clamp(2.6rem,7vw,5rem)}
+.ac-col h3{font-family:var(--font-display);font-weight:800;font-size:clamp(2.2rem,5.4vw,4rem);line-height:1.1}
+.ac-col.actor h3{color:var(--accent)} .ac-col.critic h3{color:var(--deer)}
+.ac-col .role{font-family:var(--font-mono);color:var(--dim);font-size:clamp(1.15rem,2.2vw,1.65rem);margin-bottom:.6rem}
+.ac-col p{color:var(--ink2);font-size:clamp(1.3rem,2.5vw,1.95rem);line-height:1.5;max-width:26ch;margin:.2rem auto 0}
+.ac-adv{text-align:center;font-family:var(--font-mono);color:var(--ink2);font-size:clamp(1.02rem,1.9vw,1.5rem);background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:.75em 1.2em;max-width:90ch;margin:0 auto}
+.ac-adv b{color:var(--ink)}
+
+/* ===== Advantage example (stepped) ===== */
+.adv-flow{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;gap:clamp(.7rem,2.2vw,1.8rem);flex-wrap:wrap;margin-top:clamp(1rem,3vh,2.2rem)}
+.adv-card{background:#fff;border:2px solid var(--line);border-radius:18px;padding:clamp(1rem,2.4vw,1.9rem) clamp(1.1rem,2.8vw,2.2rem);text-align:center;box-shadow:0 14px 40px rgba(20,30,60,.07);min-width:clamp(180px,21vw,300px)}
+.adv-card .lbl{font-size:clamp(1rem,2vw,1.5rem);color:var(--ink2);font-weight:600;margin-bottom:.45rem}
+.adv-card .num{font-family:var(--font-display);font-weight:800;font-size:clamp(2.6rem,7.5vw,5.2rem);line-height:1}
+.adv-card.expect .num{color:var(--dim)}
+.adv-card.actual{border-color:var(--deer)} .adv-card.actual .num{color:var(--deer)}
+.adv-card.result{border-color:var(--accent);background:var(--accent-soft)}
+.adv-card.result .calc{font-family:var(--font-mono);font-size:clamp(1.3rem,2.8vw,2.1rem);color:var(--ink);margin-bottom:.5rem}
+.adv-card.result .calc b{color:var(--accent)}
+.adv-card.result .verdict{font-size:clamp(1.1rem,2.2vw,1.65rem);color:var(--ink);font-weight:700;line-height:1.3}
+.adv-arrow{font-family:var(--font-display);font-weight:800;color:var(--dim);font-size:clamp(1.8rem,4vw,3rem)}
+
+/* ===== network slide: full code + animated diagram + walkthrough ===== */
+.net-slide .net-code{font-size:clamp(.56rem,1.0vw,.85rem);line-height:1.55}
+.net-code .cl{align-items:flex-start}                       /* 줄바꿈 시 줄번호 위로 정렬 */
+.net-code .cl>span:last-child{white-space:pre-wrap;word-break:break-word}  /* 들여쓰기 유지 + 줄바꿈 */
+.net-right{display:flex;flex-direction:column;min-height:0;gap:clamp(.5rem,1.5vh,1rem)}
+.net-canvas{width:100%;height:40%;flex:none;min-height:0;display:block}
+.net-exps{flex:1}
+
+/* ===== CHROME ===== */
+.progress-bar{position:fixed;top:0;left:0;height:3px;width:0;background:linear-gradient(90deg,var(--deer),var(--accent),var(--tiger));z-index:9999;transition:width .25s}
+.nav-dots{position:fixed;right:clamp(.7rem,1.5vw,1.4rem);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:.5rem;z-index:9000}
+.nav-dots button{width:9px;height:9px;border-radius:50%;border:none;background:#d4d7de;cursor:pointer;padding:0;transition:all .3s}
+.nav-dots button.on{background:var(--accent);transform:scale(1.4)}
+.keyboard-hint{position:fixed;bottom:clamp(.6rem,1.4vh,1.1rem);left:50%;transform:translateX(-50%);font-family:var(--font-mono);font-size:clamp(.55rem,1vw,.72rem);color:var(--dim);z-index:9000}
+.slide-num{position:fixed;bottom:clamp(.6rem,1.4vh,1.1rem);right:clamp(.8rem,1.6vw,1.4rem);font-family:var(--font-mono);font-size:clamp(.55rem,1vw,.72rem);color:var(--dim);z-index:9000}
+.edit-hotzone{position:fixed;top:0;left:0;width:80px;height:80px;z-index:10000;cursor:pointer}
+.edit-toggle{position:fixed;top:14px;left:14px;width:42px;height:42px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:1.1rem;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .3s;z-index:10001;box-shadow:0 6px 18px rgba(20,30,60,.12)}
+.edit-toggle.show,.edit-toggle.active{opacity:1;pointer-events:auto}
+.edit-toggle.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.edit-banner{position:fixed;top:14px;left:66px;background:var(--accent);color:#fff;font-family:var(--font-mono);font-size:.72rem;padding:.5em .9em;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .3s;z-index:10001}
+.edit-banner.active{opacity:1}
+body.edit-active [contenteditable]{outline:1px dashed rgba(47,109,240,.55);outline-offset:3px;border-radius:3px}
+body.edit-active [contenteditable]:focus{outline:2px solid var(--accent);background:var(--accent-soft)}
+
+/* === MINIMAL: hide chrome + sub-titles (keep code-window traffic-light dots) === */
+.progress-bar,.nav-dots,.slide-num,.step-ind,.kicker,.eyebrow{display:none!important}
+/* keep the decorative dot-grid strictly BEHIND content → editor stays pure dark */
+.slide-content,.tcenter{position:relative;z-index:1}
+.fname{margin-left:.6rem}
+</style>
+</head>
+<body>
+
+<div class="progress-bar"></div>
+<nav class="nav-dots" aria-label="slides"></nav>
+<div class="slide-num"></div>
+<div class="edit-hotzone"></div>
+<button class="edit-toggle" id="editToggle" title="Edit (E)">✏️</button>
+<div class="edit-banner" id="editBanner">Edit mode · Ctrl+S to save</div>
+
+<!-- ============ 1. TITLE ============ -->
+<section class="slide title-slide">
+  <div class="tcenter">
+    <div class="eyebrow reveal">Deep Learning · Reinforcement Learning Project</div>
+    <h1 class="reveal">Reinforcement Learning<br><span class="hl">with Adversarial Co-Evolution</span></h1>
+    <div class="creatures reveal">🦌 &nbsp; 🐯</div>
+    <div class="rule reveal"></div>
+    <div class="author reveal"><span class="id">22100077</span> &nbsp;·&nbsp; Kim, Dogyung</div>
+  </div>
+</section>
+
+<!-- ============ 2. WHAT IS RL (typographic morph) ============ -->
+<section class="slide rl-intro" data-steps="6" data-cur="1">
+  <div class="slide-content">
+    <div class="rl-morph"><span class="ll">R</span><span class="rest">einforcement</span> <span class="ll">L</span><span class="rest">earning</span></div>
+    <p class="lead" data-show="3" style="text-align:center;max-width:95ch;font-size:clamp(1.4rem,2.7vw,2.2rem);line-height:1.6;color:var(--ink);margin:clamp(1rem,3vh,2rem) auto 0">A learning method where — with <b>no given data (no “right answers”)</b> — an agent learns,<br>through <b>trial and error</b>, to act in the direction that <b>maximizes its reward</b>.</p>
+    <div class="dog-scene">
+      <div class="dog-wrap" data-show="4">
+        <img class="dog-img" src="images/dog1.jpg" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+        <div class="dog-ph" style="display:none">🐶</div>
+        <span class="q q1">?</span><span class="q q2">?</span><span class="q q3">?</span>
+      </div>
+      <div class="dog-arrow" data-show="5">→</div>
+      <div class="dog-wrap" data-show="6">
+        <img class="dog-img" src="images/dog2.jpg" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+        <div class="dog-ph" style="display:none">🐶</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 4. REFERENCES ============ -->
+<section class="slide">
+  <div class="slide-content">
+    <div class="kicker reveal"><span class="num">03</span> Background</div>
+    <h2 class="title reveal">References</h2>
+    <div class="cards-3" style="margin-top:clamp(1rem,3vh,2rem)">
+      <div class="ref-card reveal d1">
+        <img src="images/rl-textbook.png" alt="Sutton &amp; Barto textbook" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+        <div class="ref-ph" style="display:none">📘</div>
+        <h4>Reinforcement Learning: An Introduction</h4>
+        <p>Sutton &amp; Barto (2018)</p>
+      </div>
+      <div class="ref-card reveal d2">
+        <img src="images/ppo.png" alt="PPO paper" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+        <div class="ref-ph" style="display:none">📄</div>
+        <h4>Proximal Policy Optimization (PPO)</h4>
+        <p>Schulman et al. (2017)<br>arXiv:1707.06347</p>
+      </div>
+      <div class="ref-card reveal d3">
+        <img src="images/GAE.png" alt="GAE paper" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+        <div class="ref-ph" style="display:none">📄</div>
+        <h4>Generalized Advantage Estimation (GAE)</h4>
+        <p>Schulman et al. (2016)<br>arXiv:1506.02438</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 5. PREDATOR & PREY (3D, stepped) ============ -->
+<section class="slide" data-steps="2" data-cur="1">
+  <div class="slide-content">
+    <div class="cw-head">
+      <div class="kicker reveal"><span class="num">04</span> The Idea</div>
+      <h2 class="title reveal">A <span class="tiger">predator</span> and its <span class="deer">prey</span></h2>
+    </div>
+    <div class="scene">
+      <model-viewer class="bare-model" data-show="1" src="assets/Tiger_001.glb" alt="Tiger" camera-controls auto-rotate auto-rotate-delay="0" rotation-per-second="24deg" interaction-prompt="none" disable-zoom touch-action="pan-y" exposure="1.15"><div slot="poster" class="poster-fb">🐯</div></model-viewer>
+      <model-viewer class="bare-model" data-show="2" src="assets/Deer_001.glb" alt="Deer" camera-controls auto-rotate auto-rotate-delay="0" rotation-per-second="24deg" interaction-prompt="none" disable-zoom touch-action="pan-y" exposure="1.15"><div slot="poster" class="poster-fb">🦌</div></model-viewer>
+    </div>
+    <div class="step-ind"><span class="sd"></span><span class="sd"></span></div>
+  </div>
+</section>
+
+<!-- ============ 5b. THE CHASE (3D scene · three.js) ============ -->
+<section class="slide chase-slide" id="chaseSlide">
+  <canvas id="chaseCanvas"></canvas>
+</section>
+
+<!-- ============ 6. ENVIRONMENT (FOV, stepped) ============ -->
+<section class="slide" data-steps="3" data-cur="1">
+  <div class="slide-content">
+    <div class="cw-head">
+      <div class="kicker reveal"><span class="num">05</span> Environment</div>
+      <h2 class="title reveal">Vision, range &amp; speed</h2>
+    </div>
+    <div class="fov-grid">
+      <div class="fov-card">
+        <svg viewBox="0 0 200 160" data-show="1">
+          <!-- deer FOV 60deg, range medium (green) -->
+          <path data-show="2" d="M100 130 L48 35 A110 110 0 0 1 152 35 Z" fill="rgba(31,157,87,.16)" stroke="var(--deer)" stroke-width="1.5"/>
+          <text x="100" y="20" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#1f9d57" data-show="2">60°</text>
+          <circle cx="100" cy="130" r="13" fill="var(--deer)"/>
+          <text x="100" y="135" text-anchor="middle" font-size="14">🦌</text>
+        </svg>
+        <h3 style="color:var(--deer)">Deer</h3>
+        <div class="stat" data-show="2">FOV <b>60°</b> · range <b>6</b></div>
+        <div class="stat" data-show="3" style="color:var(--deer);font-weight:700">speed 6.5 — faster ⚡</div>
+      </div>
+      <div class="fov-card">
+        <svg viewBox="0 0 200 160" data-show="1">
+          <!-- tiger FOV 70deg wider, range longer (orange) -->
+          <path data-show="2" d="M100 140 L30 18 A150 150 0 0 1 170 18 Z" fill="rgba(239,108,46,.16)" stroke="var(--tiger)" stroke-width="1.5"/>
+          <text x="100" y="12" text-anchor="middle" font-family="JetBrains Mono" font-size="11" fill="#ef6c2e" data-show="2">70°</text>
+          <circle cx="100" cy="140" r="13" fill="var(--tiger)"/>
+          <text x="100" y="145" text-anchor="middle" font-size="14">🐯</text>
+        </svg>
+        <h3 style="color:var(--tiger)">Tiger</h3>
+        <div class="stat" data-show="2">FOV <b>70°</b> (wider) · range <b>10</b> (longer)</div>
+        <div class="stat" data-show="3" style="color:var(--tiger);font-weight:700">speed 6.0 — sees more 👁️</div>
+      </div>
+    </div>
+    <div class="step-ind"><span class="sd"></span><span class="sd"></span><span class="sd"></span></div>
+  </div>
+</section>
+
+<!-- ============ 6b. WHAT IS A REWARD FUNCTION (concept) ============ -->
+<section class="slide">
+  <div class="slide-content">
+    <h2 class="title reveal">What is a <span class="ac">reward function</span>?</h2>
+    <p class="lead reveal">It turns the goal into a single <b>number</b>. After every action the agent gets a reward (+ or −) — and that number is its <b>only feedback</b>. The agent learns by <b>maximizing the total reward</b> over time.</p>
+    <div class="cards-3 reveal d2" style="margin-top:clamp(1.2rem,3vh,2.2rem)">
+      <div class="card"><div class="ci">✅</div><h4>Good action</h4><p style="color:var(--deer);font-family:var(--font-mono);font-size:var(--body-size);font-weight:700">→ + reward</p></div>
+      <div class="card"><div class="ci">❌</div><h4>Bad action</h4><p style="color:var(--tiger);font-family:var(--font-mono);font-size:var(--body-size);font-weight:700">→ − reward</p></div>
+      <div class="card"><div class="ci">🎯</div><h4>The goal</h4><p>maximize the <b>total</b> reward</p></div>
+    </div>
+    <p class="lead reveal d3" style="text-align:center;margin-top:clamp(1.1rem,2.5vh,1.8rem)">Like training a dog with treats 🦴 — reward the right move, and it learns to repeat it.</p>
+  </div>
+</section>
+
+<!-- ============ 7. REWARD FUNCTION — our design (30s limit) ============ -->
+<section class="slide">
+  <div class="slide-content">
+    <h2 class="title reveal" style="text-align:center">Our <span class="ac">reward design</span></h2>
+    <div class="reveal d1" style="text-align:center;margin:clamp(.7rem,2.4vh,1.5rem) 0">
+      <span class="timer-banner">⏱️ Each round lasts <b>30 seconds</b></span>
+    </div>
+    <div class="reward-grid">
+      <div class="rw reveal d2">
+        <h3 style="color:var(--deer)">🦌 Deer</h3>
+        <div class="goal">survive the 30 seconds</div>
+        <div class="row">stay alive <span class="val plus">+0.001 / step</span></div>
+        <div class="row">caught <span class="val minus">−1.0</span></div>
+      </div>
+      <div class="rw reveal d3">
+        <h3 style="color:var(--tiger)">🐯 Tiger</h3>
+        <div class="goal">catch before time runs out</div>
+        <div class="row">catch a deer <span class="val plus">+1.5</span></div>
+        <div class="row">time ticking <span class="val minus">−0.0005 / step</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 8. ACTOR & CRITIC (motion graphic, 3 steps) ============ -->
+<section class="slide ac-slide" data-steps="3" data-cur="1">
+  <div class="slide-content">
+    <!-- Stage 1+2: the two creatures, each = Actor + Critic -->
+    <div class="ac-stage1">
+      <div class="ac-creatures">
+        <div class="ac-unit">
+          <model-viewer class="ac-mv" src="assets/Tiger_001.glb" alt="Tiger" camera-controls auto-rotate auto-rotate-delay="0" rotation-per-second="22deg" interaction-prompt="none" disable-zoom touch-action="pan-y" exposure="1.15"><div slot="poster" class="poster-fb">🐯</div></model-viewer>
+          <div class="ac-labels"><span class="lab actor">Actor</span><span class="lab critic">Critic</span></div>
+        </div>
+        <div class="ac-unit">
+          <model-viewer class="ac-mv" src="assets/Deer_001.glb" alt="Deer" camera-controls auto-rotate auto-rotate-delay="0" rotation-per-second="22deg" interaction-prompt="none" disable-zoom touch-action="pan-y" exposure="1.15"><div slot="poster" class="poster-fb">🦌</div></model-viewer>
+          <div class="ac-labels"><span class="lab actor">Actor</span><span class="lab critic">Critic</span></div>
+        </div>
+      </div>
+      <p class="ac-caption">Each agent is <b>two neural networks</b> — an <b class="t-actor">Actor</b> and a <b class="t-critic">Critic</b>.</p>
+    </div>
+
+    <!-- Stage 3: split explanation -->
+    <div class="ac-stage2">
+      <div class="ac-cols">
+        <div class="ac-col actor">
+          <div class="ic">🚗</div>
+          <h3>Actor</h3>
+          <div class="role">= the driver</div>
+          <p>Decides the <b>action</b> — which way to move. It drives; it tries variations to <b>explore</b>.</p>
+        </div>
+        <div class="ac-col critic">
+          <div class="ic">📋</div>
+          <h3>Critic</h3>
+          <div class="role">= the coach</div>
+          <p>Scores <b>how good the situation is</b>. The driver learns by beating the coach's expectation.</p>
+        </div>
+      </div>
+      <p class="ac-adv">advantage = <b>what actually happened</b> − <b>what the Critic expected</b> &nbsp;→&nbsp; reinforce the better-than-expected actions</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 8c. ADVANTAGE EXAMPLE (stepped) ============ -->
+<section class="slide adv-slide" data-steps="3" data-cur="1">
+  <div class="slide-content">
+    <h2 class="title reveal" style="text-align:center">Advantage — an example</h2>
+    <p class="lead reveal" style="text-align:center;margin:.4rem auto 0">A deer makes a move while the tiger chases — was it good?</p>
+    <div class="adv-flow">
+      <div class="adv-card expect" data-show="1">
+        <div class="lbl">📋 Critic expected</div>
+        <div class="num">+0.1</div>
+      </div>
+      <span class="adv-arrow" data-show="2">→</span>
+      <div class="adv-card actual" data-show="2">
+        <div class="lbl">🦌 dodged → actual</div>
+        <div class="num">+0.4</div>
+      </div>
+      <span class="adv-arrow" data-show="3">→</span>
+      <div class="adv-card result" data-show="3">
+        <div class="calc">+0.4 − +0.1 = <b>+0.3</b></div>
+        <div class="verdict">better than expected<br>→ reinforce this move! ✅</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 9. CODE: MLPActor (full code + animated network) ============ -->
+<section class="slide code-slide net-slide" data-steps="9" data-cur="1">
+  <div class="slide-content">
+    <div class="cw-head"><h2 class="title reveal">Actor</h2></div>
+    <div class="cw-split">
+      <div class="editor reveal d1">
+        <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">networks.py — MLPActor</span></div>
+        <div class="code net-code">
+          <div class="cl" data-steps="1"><span class="ln">25</span><span><span class="k">class</span> <span class="t">MLPActor</span>(nn.Module):  <span class="c"># state → action distribution</span></span></div>
+          <div class="cl" data-steps="1"><span class="ln">34</span><span>  <span class="k">def</span> <span class="f">__init__</span>(self, obs_dim, action_dim, hidden=<span class="n">256</span>):</span></div>
+          <div class="cl" data-steps="1 2"><span class="ln">36</span><span>    self.backbone = nn.<span class="t">Sequential</span>(</span></div>
+          <div class="cl" data-steps="1 2 3 4"><span class="ln">37</span><span>      <span class="f">layer_init</span>(<span class="b">Linear</span>(obs_dim, hidden)), <span class="b">Tanh</span>(),</span></div>
+          <div class="cl" data-steps="1 2 3 4"><span class="ln">38</span><span>      <span class="f">layer_init</span>(<span class="b">Linear</span>(hidden, hidden)),  <span class="b">Tanh</span>())</span></div>
+          <div class="cl" data-steps="1 4 5"><span class="ln">41</span><span>    self.mean_head = <span class="f">layer_init</span>(<span class="b">Linear</span>(hidden, action_dim), std=<span class="n">0.01</span>)</span></div>
+          <div class="cl" data-steps="1 5"><span class="ln">43</span><span>    self.log_std  = nn.<span class="t">Parameter</span>(torch.<span class="f">zeros</span>(action_dim))</span></div>
+          <div class="cl" data-steps="1 6"><span class="ln">45</span><span>  <span class="k">def</span> <span class="f">_distribution</span>(self, obs):</span></div>
+          <div class="cl" data-steps="1 6"><span class="ln">46</span><span>    h = self.<span class="f">backbone</span>(obs)</span></div>
+          <div class="cl" data-steps="1 6"><span class="ln">47</span><span>    mean = self.<span class="f">mean_head</span>(h)</span></div>
+          <div class="cl" data-steps="1 6"><span class="ln">48</span><span>    std  = torch.<span class="f">exp</span>(self.log_std)        <span class="c"># log_std → std</span></span></div>
+          <div class="cl" data-steps="1 6"><span class="ln">49</span><span>    <span class="k">return</span> <span class="t">Normal</span>(mean, std)            <span class="c"># Gaussian</span></span></div>
+          <div class="cl" data-steps="1 7"><span class="ln">51</span><span>  <span class="k">def</span> <span class="f">get_action</span>(self, obs):       <span class="c"># rollout: sample</span></span></div>
+          <div class="cl" data-steps="1 7"><span class="ln">53</span><span>    dist = self.<span class="f">_distribution</span>(obs)</span></div>
+          <div class="cl" data-steps="1 7"><span class="ln">54</span><span>    action = dist.<span class="f">sample</span>()            <span class="c"># explore</span></span></div>
+          <div class="cl" data-steps="1 7"><span class="ln">55</span><span>    log_prob = dist.<span class="f">log_prob</span>(action).<span class="f">sum</span>(<span class="n">-1</span>)</span></div>
+          <div class="cl" data-steps="1 7"><span class="ln">56</span><span>    entropy  = dist.<span class="f">entropy</span>().<span class="f">sum</span>(<span class="n">-1</span>)</span></div>
+          <div class="cl" data-steps="1 7"><span class="ln">57</span><span>    <span class="k">return</span> action, log_prob, entropy</span></div>
+          <div class="cl" data-steps="1 8"><span class="ln">59</span><span>  <span class="k">def</span> <span class="f">evaluate_actions</span>(self, obs, action):  <span class="c"># PPO: re-score</span></span></div>
+          <div class="cl" data-steps="1 8"><span class="ln">61</span><span>    dist = self.<span class="f">_distribution</span>(obs)</span></div>
+          <div class="cl" data-steps="1 8"><span class="ln">62</span><span>    log_prob = dist.<span class="f">log_prob</span>(action).<span class="f">sum</span>(<span class="n">-1</span>)</span></div>
+          <div class="cl" data-steps="1 8"><span class="ln">63</span><span>    entropy  = dist.<span class="f">entropy</span>().<span class="f">sum</span>(<span class="n">-1</span>)</span></div>
+          <div class="cl" data-steps="1 8"><span class="ln">64</span><span>    <span class="k">return</span> log_prob, entropy</span></div>
+          <div class="cl" data-steps="1 9"><span class="ln">66</span><span>  <span class="o">@torch.no_grad()</span></span></div>
+          <div class="cl" data-steps="1 9"><span class="ln">67</span><span>  <span class="k">def</span> <span class="f">act_deterministic</span>(self, obs):  <span class="c"># eval: mean</span></span></div>
+          <div class="cl" data-steps="1 9"><span class="ln">69</span><span>    <span class="k">return</span> self.<span class="f">_distribution</span>(obs).mean</span></div>
+        </div>
+      </div>
+      <div class="net-right reveal d2">
+        <canvas id="netCanvas" class="net-canvas"></canvas>
+        <div class="exp-stack net-exps">
+          <div class="exp" data-step="1"><div class="enum">▸</div><h3>The policy network</h3><p>obs → <b>256·Tanh</b> → <b>256·Tanh</b> → <b>mean</b> + <b>log_std</b>. A fully-connected MLP. Let's walk through the code →</p></div>
+          <div class="exp" data-step="2"><div class="enum">01</div><h3>Shared trunk</h3><p>2× <code>Linear→Tanh</code> turns the observation (72/50) into 256-dim features — the shared body both heads read from.</p></div>
+          <div class="exp" data-step="3"><div class="enum">02</div><h3>Tanh — the "curve"</h3><p>Squashes any value into <b>−1 ~ +1</b> (S-shape). Without a curve, stacked <code>Linear</code> layers collapse into <b>one</b> line — Tanh is what lets the net learn complex behavior. Bounded &amp; zero-centered → <b>stable</b> (the PPO default).</p></div>
+          <div class="exp" data-step="4"><div class="enum">03</div><h3>Orthogonal init — a calm start</h3><p><code>layer_init</code> sets the starting weights to an <b>orthogonal matrix</b>, which <b>keeps the signal's size</b> as it flows layer-to-layer → no exploding / vanishing. Gain <code>√2</code> suits Tanh; the action head uses a tiny <code>std=0.01</code> so the <b>first actions ≈ 0</b> (gentle, not flailing).</p></div>
+          <div class="exp" data-step="5"><div class="enum">04</div><h3>Two heads</h3><p><b>mean_head</b> → the action mean (move, turn). <b>log_std</b> → a state-independent <b>learnable</b> parameter for the exploration width.</p></div>
+          <div class="exp" data-step="6"><div class="enum">05</div><h3>Build the distribution</h3><p>Combine into a <b>Gaussian</b>: <code>Normal(mean, exp(log_std))</code>. <code>exp</code> keeps the std positive.</p></div>
+          <div class="exp" data-step="7"><div class="enum">06</div><h3>get_action — explore</h3><p>During rollout, <code>sample()</code> draws a slightly different action each time (exploration) + its log-prob &amp; entropy.</p></div>
+          <div class="exp" data-step="8"><div class="enum">07</div><h3>evaluate_actions — PPO</h3><p>During the update, re-score the <b>same old actions</b> with the current policy → the new log-prob for the ratio.</p></div>
+          <div class="exp" data-step="9"><div class="enum">08</div><h3>act_deterministic — eval</h3><p>For demos, skip sampling and use the <b>mean</b> = the most likely action (clean behavior for videos).</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="step-ind"><span class="sd"></span><span class="sd"></span><span class="sd"></span><span class="sd"></span><span class="sd"></span><span class="sd"></span><span class="sd"></span><span class="sd"></span><span class="sd"></span></div>
+  </div>
+</section>
+
+<!-- ============ 9c. CODE: MLPCritic (full code + animated network) ============ -->
+<section class="slide code-slide net-slide" data-steps="4" data-cur="1">
+  <div class="slide-content">
+    <div class="cw-head"><h2 class="title reveal">Critic</h2></div>
+    <div class="cw-split">
+      <div class="editor reveal d1">
+        <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">networks.py — MLPCritic</span></div>
+        <div class="code net-code">
+          <div class="cl" data-steps="1"><span class="ln">72</span><span><span class="k">class</span> <span class="t">MLPCritic</span>(nn.Module):  <span class="c"># state → value (a scalar)</span></span></div>
+          <div class="cl" data-steps="1"><span class="ln">75</span><span>  <span class="k">def</span> <span class="f">__init__</span>(self, obs_dim, hidden=<span class="n">256</span>):</span></div>
+          <div class="cl" data-steps="1 2 3"><span class="ln">77</span><span>    self.net = nn.<span class="t">Sequential</span>(</span></div>
+          <div class="cl" data-steps="1 2"><span class="ln">78</span><span>      <span class="f">layer_init</span>(<span class="b">Linear</span>(obs_dim, hidden)), <span class="b">Tanh</span>(),</span></div>
+          <div class="cl" data-steps="1 2"><span class="ln">79</span><span>      <span class="f">layer_init</span>(<span class="b">Linear</span>(hidden, hidden)), <span class="b">Tanh</span>(),</span></div>
+          <div class="cl" data-steps="1 3"><span class="ln">80</span><span>      <span class="f">layer_init</span>(<span class="b">Linear</span>(hidden, <span class="n">1</span>), std=<span class="n">1.0</span>),  <span class="c"># one value</span></span></div>
+          <div class="cl" data-steps="1 3"><span class="ln">81</span><span>    )</span></div>
+          <div class="cl" data-steps="1 4"><span class="ln">83</span><span>  <span class="k">def</span> <span class="f">forward</span>(self, obs):</span></div>
+          <div class="cl" data-steps="1 4"><span class="ln">84</span><span>    <span class="k">return</span> self.net(obs).<span class="f">squeeze</span>(<span class="n">-1</span>)        <span class="c"># (B,1) → (B,)</span></span></div>
+        </div>
+      </div>
+      <div class="net-right reveal d2">
+        <canvas id="criticCanvas" class="net-canvas"></canvas>
+        <div class="exp-stack net-exps">
+          <div class="exp" data-step="1"><div class="enum">▸</div><h3>The value network</h3><p>Same MLP body as the Actor, but it ends in a <b>single number</b> — <code>V(s)</code>, "how good is this state?" No distribution, no sampling. Let's walk through it →</p></div>
+          <div class="exp" data-step="2"><div class="enum">01</div><h3>Same trunk</h3><p>2× <code>Linear→Tanh</code> turns the observation into 256-dim features — identical shape to the Actor (same <code>layer_init</code> / orthogonal init).</p></div>
+          <div class="exp" data-step="3"><div class="enum">02</div><h3>Value head</h3><p>Final <code>Linear(hidden, 1)</code> → a single scalar. Bigger init (<code>std=1.0</code>) than the action head, since values can be large.</p></div>
+          <div class="exp" data-step="4"><div class="enum">03</div><h3>forward — the baseline</h3><p><code>squeeze</code> → one value per state. This is the <b>baseline</b>: <code>advantage = actual return − V(s)</code> — it tells the Actor whether an action beat expectations.</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="step-ind"><span class="sd"></span><span class="sd"></span><span class="sd"></span><span class="sd"></span></div>
+  </div>
+</section>
+
+<!-- ============ 9d. PPO (concept) ============ -->
+<section class="slide">
+  <div class="slide-content">
+    <div class="kicker reveal"><span class="num">08</span> PPO</div>
+    <h2 class="title reveal">PPO — change the policy <span class="ac">a little at a time</span></h2>
+    <p class="lead reveal">Updating the policy too much breaks learning. PPO keeps each change <b>small</b> — it caps how far the new policy can move from the old one.</p>
+    <div class="clipviz reveal d2">
+      <div class="clipscale"><span>too small</span><span style="color:var(--deer)">min</span><span style="color:var(--ink);font-weight:600">no change</span><span style="color:var(--deer)">max</span><span>too big</span></div>
+      <div class="clipbar"><div class="clipband"></div><div class="clipmark"></div></div>
+      <p style="color:var(--ink2);font-size:var(--small-size);font-family:var(--font-mono);text-align:center">the dot (ratio) is clamped inside the band — no oversized updates</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 9e. WHERE PPO FITS (bridge from the familiar DL loop) ============ -->
+<style>
+.dlflow{display:flex;align-items:stretch;justify-content:center;gap:.35rem;flex-wrap:nowrap;margin:clamp(1.4rem,4vh,2.4rem) auto clamp(.4rem,1.5vh,.9rem);max-width:1120px}
+.flowbox{position:relative;flex:1;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:clamp(.6rem,1.5vh,1rem) clamp(.5rem,1vw,.9rem);text-align:center;box-shadow:0 8px 24px rgba(20,30,60,.05)}
+.flowbox .fn{display:inline-flex;align-items:center;justify-content:center;width:1.8em;height:1.8em;border-radius:50%;background:var(--bg2);color:var(--dim);font-family:var(--font-mono);font-weight:700;font-size:.78em;margin-bottom:.45rem}
+.flowbox h4{font-size:var(--small-size);color:var(--ink);margin:0 0 .25rem;font-weight:700}
+.flowbox p{font-size:calc(var(--small-size)*.8);color:var(--ink2);line-height:1.4;margin:0;font-weight:500}
+.flowbox.is-loss{border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,109,240,.15),0 8px 24px rgba(47,109,240,.12);background:rgba(47,109,240,.04)}
+.flowbox.is-loss .fn{background:var(--accent);color:#fff}
+.flowbox .ftag{position:absolute;top:-.95rem;left:50%;transform:translateX(-50%);background:var(--accent);color:#fff;font-family:var(--font-mono);font-size:calc(var(--small-size)*.72);font-weight:700;padding:.18em .8em;border-radius:999px;white-space:nowrap}
+.flowarrow{display:flex;align-items:center;color:var(--dim);font-size:1.5em;flex:none;font-family:var(--font-mono)}
+.flowsame{text-align:center;color:var(--ink2);font-size:var(--small-size);margin:.2rem 0 clamp(1.1rem,3.2vh,1.9rem);font-weight:500}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:clamp(.8rem,1.6vw,1.3rem);max-width:1000px;margin:0 auto clamp(1.1rem,3.2vh,1.7rem)}
+.cols2 .card.hl{border-color:var(--accent);background:rgba(47,109,240,.04)}
+.cols2 .card h4{font-size:var(--small-size);margin:0 0 .45rem;font-weight:700}
+.ppoloss{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:.55rem;max-width:1000px;margin:0 auto;font-family:var(--font-mono)}
+.ppoloss .op{font-weight:700;color:var(--dim);font-size:var(--small-size)}
+.ppoloss .lh{font-weight:700;color:var(--ink);font-size:var(--small-size)}
+.ppoloss .lp{display:inline-flex;flex-direction:column;align-items:center;border:1.5px solid var(--line);border-radius:10px;padding:.45em .9em;font-weight:700;font-size:var(--small-size);line-height:1.2}
+.ppoloss .lp small{font-weight:600;color:var(--dim);font-size:.66em;margin-top:.25em;letter-spacing:.03em}
+.ppoloss .lp.policy{border-color:var(--accent);color:var(--accent)}
+.ppoloss .lp.value{border-color:var(--deer);color:var(--deer)}
+.ppoloss .lp.ent{border-color:var(--tiger);color:var(--tiger)}
+</style>
+<section class="slide">
+  <div class="slide-content">
+    <h2 class="title reveal">Where does PPO fit in the <span class="ac">deep-learning loop?</span></h2>
+    <p class="lead reveal">You already learned this loop. PPO changes only <b>one box</b> — the loss.</p>
+    <div class="dlflow reveal d2">
+      <div class="flowbox"><div class="fn">1</div><h4>Input</h4><p>experience<br>(obs, action, reward)</p></div>
+      <div class="flowarrow">→</div>
+      <div class="flowbox"><div class="fn">2</div><h4>Network</h4><p>forward pass<br>(Actor + Critic)</p></div>
+      <div class="flowarrow">→</div>
+      <div class="flowbox is-loss"><div class="ftag">PPO lives here</div><div class="fn">3</div><h4>Loss</h4><p>how do we score it?</p></div>
+      <div class="flowarrow">→</div>
+      <div class="flowbox"><div class="fn">4</div><h4>Backprop + Adam</h4><p>nudge the weights</p></div>
+    </div>
+    <p class="flowsame reveal d2">Boxes <b>1 · 2 · 4</b> are <b>identical to any deep-learning model</b> you've built.</p>
+    <div class="cols2 reveal d3">
+      <div class="card"><h4>Normal deep learning</h4><p>There's a <b>label</b>. The loss is simply <b>how far the prediction is from the answer</b> (cat vs. dog).</p></div>
+      <div class="card hl"><h4>Reinforcement learning (ours)</h4><p><b>No labels</b> — only sparse rewards. So <span class="ac">what is the loss?</span> There's no obvious answer to copy → <b>PPO builds the loss for us.</b></p></div>
+    </div>
+    <div class="ppoloss reveal d3">
+      <span class="lh">PPO's loss =</span>
+      <span class="lp policy">policy · clip<small>trains the ACTOR</small></span>
+      <span class="op">+</span>
+      <span class="lp value">value<small>trains the CRITIC</small></span>
+      <span class="op">+</span>
+      <span class="lp ent">entropy<small>keeps EXPLORING</small></span>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 11. CODE: ppo.py (full core + animated diagram) ============ -->
+<section class="slide code-slide net-slide" data-steps="6" data-cur="1">
+  <div class="slide-content">
+    <div class="cw-head"><h2 class="title reveal">The PPO update</h2></div>
+    <div class="cw-split">
+      <div class="editor reveal d1">
+        <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">ppo.py — update</span></div>
+        <div class="code net-code">
+          <div class="cl"><span class="ln">56</span><span>  <span class="k">def</span> <span class="f">update</span>(self, batch):</span></div>
+          <div class="cl"><span class="ln">64</span><span>    <span class="c"># normalize advantages → mean 0, std 1 (stability)</span></span></div>
+          <div class="cl"><span class="ln">65</span><span>    adv = (adv - adv.<span class="f">mean</span>()) / (adv.<span class="f">std</span>() + <span class="n">1e-8</span>)</span></div>
+          <div class="cl"><span class="ln">69</span><span>    <span class="k">for</span> _ <span class="k">in</span> <span class="f">range</span>(self.update_epochs):   <span class="c"># reuse data K×</span></span></div>
+          <div class="cl"><span class="ln">71</span><span>      <span class="k">for</span> mb <span class="k">in</span> <span class="f">minibatches</span>(batch):       <span class="c"># split into chunks</span></span></div>
+          <div class="cl" data-steps="1"><span class="ln">80</span><span>        new_logp, ent = self.actor.<span class="f">evaluate_actions</span>(obs, act)</span></div>
+          <div class="cl" data-steps="1 4"><span class="ln">81</span><span>        new_v = self.<span class="f">critic</span>(obs)</span></div>
+          <div class="cl" data-steps="2"><span class="ln">85</span><span>        ratio = torch.<span class="f">exp</span>(new_logp - old_logp)   <span class="c"># 1) policy loss</span></span></div>
+          <div class="cl" data-steps="3"><span class="ln">86</span><span>        surr1 = ratio * adv</span></div>
+          <div class="cl" data-steps="3"><span class="ln">87</span><span>        surr2 = torch.<span class="f">clamp</span>(ratio, <span class="n">1-ε</span>, <span class="n">1+ε</span>) * adv</span></div>
+          <div class="cl" data-steps="3"><span class="ln">89</span><span>        policy_loss = -torch.<span class="f">min</span>(surr1, surr2).<span class="f">mean</span>()</span></div>
+          <div class="cl" data-steps="4"><span class="ln">92</span><span>        value_loss = ((new_v - returns)**<span class="n">2</span>).<span class="f">mean</span>()   <span class="c"># 2) value loss</span></span></div>
+          <div class="cl" data-steps="5"><span class="ln">95</span><span>        entropy_loss = -ent.<span class="f">mean</span>()                <span class="c"># 3) entropy bonus</span></span></div>
+          <div class="cl" data-steps="5"><span class="ln">98</span><span>        loss = policy_loss + <span class="o">vf</span>*value_loss + <span class="o">ent_c</span>*entropy_loss</span></div>
+          <div class="cl" data-steps="6"><span class="ln">100</span><span>        self.optimizer.<span class="f">zero_grad</span>()             <span class="c"># backprop + Adam</span></span></div>
+          <div class="cl" data-steps="6"><span class="ln">101</span><span>        loss.<span class="f">backward</span>()</span></div>
+          <div class="cl" data-steps="6"><span class="ln">106</span><span>        self.optimizer.<span class="f">step</span>()</span></div>
+        </div>
+      </div>
+      <div class="net-right reveal d2">
+        <canvas id="ppoCanvas" class="net-canvas"></canvas>
+        <div class="exp-stack net-exps">
+          <div class="exp" data-step="1"><div class="enum">01</div><h3>Re-score the old actions</h3><p>Re-evaluate the <b>same actions</b> we already took, but with the <b>current</b> policy → a new log-prob &amp; entropy. (The Critic also re-estimates the value.)</p></div>
+          <div class="exp" data-step="2"><div class="enum">02</div><h3>Ratio</h3><p><code>exp(new − old)</code> = how much <b>more (or less) likely</b> that action is now. <code>1.0</code> means nothing changed.</p></div>
+          <div class="exp" data-step="3"><div class="enum">03</div><h3>Clip — the heart of PPO</h3><p>Score with the raw ratio (<code>surr1</code>) <b>and</b> a <b>clipped</b> ratio (<code>surr2</code>), then take the <code>min</code>. The clip <code>[1−ε, 1+ε]</code> stops oversized jumps → "a little at a time".</p></div>
+          <div class="exp" data-step="4"><div class="enum">04</div><h3>Value loss</h3><p>Critic regression: pull <code>V(s)</code> toward the <b>actual return</b> (mean-squared error).</p></div>
+          <div class="exp" data-step="5"><div class="enum">05</div><h3>One combined loss</h3><p><code>policy + vf·value + ent·entropy</code>. The <b>entropy bonus</b> keeps the policy exploring instead of locking in too early.</p></div>
+          <div class="exp" data-step="6"><div class="enum">06</div><h3>Backprop + Adam</h3><p>Now it's <b>ordinary deep learning</b>: <code>zero_grad → backward → step</code>. Adam takes one small step downhill. Repeat thousands of times.</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="step-ind"><span class="sd"></span><span class="sd"></span><span class="sd"></span><span class="sd"></span><span class="sd"></span><span class="sd"></span></div>
+  </div>
+</section>
+
+<!-- ============ 11b. GAE (concept) ============ -->
+<style>
+.gaespec{max-width:1060px;margin:clamp(1.4rem,4vh,2.4rem) auto 0}
+.gsbar{height:14px;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--deer),var(--tiger));box-shadow:0 4px 14px rgba(20,30,60,.12)}
+.gscols{display:grid;grid-template-columns:1fr 1.18fr 1fr;gap:clamp(.7rem,1.6vw,1.2rem);margin-top:clamp(1rem,2.8vh,1.5rem)}
+.gscol{text-align:center;padding:clamp(.7rem,1.7vh,1.15rem);border:1.5px solid var(--line);border-radius:14px;background:#fff;box-shadow:0 8px 24px rgba(20,30,60,.05)}
+.gscol .gshead{font-family:var(--font-mono);font-weight:700;color:var(--ink);font-size:var(--small-size);margin-bottom:.45rem}
+.gscol p{color:var(--ink2);font-size:calc(var(--small-size)*.9);line-height:1.5;margin:0;font-weight:500}
+.gscol.hot{border-color:var(--deer);background:rgba(31,157,87,.05);box-shadow:0 0 0 3px rgba(31,157,87,.13),0 8px 24px rgba(31,157,87,.1)}
+.gscol.hot .gshead{color:var(--deer)}
+</style>
+<section class="slide">
+  <div class="slide-content">
+    <h2 class="title reveal">GAE — <span class="ac">how far ahead</span> should we look?</h2>
+    <p class="lead reveal"><b>advantage</b> = how much better the result was than the <b>Critic expected</b>. The only question: measured over <b>how many steps</b>?</p>
+    <div class="gaespec reveal d2">
+      <div class="gsbar"></div>
+      <div class="gscols">
+        <div class="gscol"><div class="gshead">① 1 step only</div><p>Stable, low noise — <b>but short-sighted</b>: misses good moves that pay off later. <b>bias ↑</b></p></div>
+        <div class="gscol hot"><div class="gshead">⚖️ GAE (the blend)</div><p>Looks several steps ahead, weighting nearer steps more and <b>fading the far future</b>. <b>The sweet spot.</b></p></div>
+        <div class="gscol"><div class="gshead">② full episode</div><p>Accurate, unbiased — <b>but very noisy</b>: luck &amp; unrelated events leak in. <b>variance ↑</b></p></div>
+      </div>
+    </div>
+    <p class="flowsame reveal d3">GAE produces two things → an <b>advantage</b> that trains the Actor, and a <b>value target</b> that trains the Critic.</p>
+  </div>
+</section>
+
+<!-- ============ 12. CODE: GAE (full core + animated backward pass) ============ -->
+<section class="slide code-slide net-slide" data-steps="3" data-cur="1">
+  <div class="slide-content">
+    <div class="cw-head"><h2 class="title reveal">GAE in code — the <span class="ac">backward pass</span></h2></div>
+    <div class="cw-split">
+      <div class="editor reveal d1">
+        <div class="titlebar"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="fname">buffer.py — compute_gae</span></div>
+        <div class="code net-code">
+          <div class="cl"><span class="ln">54</span><span>  <span class="k">def</span> <span class="f">compute_gae</span>(self, last_value, last_done):</span></div>
+          <div class="cl"><span class="ln">62</span><span>    last_gae = <span class="n">0.0</span></span></div>
+          <div class="cl" data-steps="1"><span class="ln">63</span><span>    <span class="k">for</span> t <span class="k">in</span> <span class="f">reversed</span>(<span class="f">range</span>(n_steps)):   <span class="c"># future → past</span></span></div>
+          <div class="cl" data-steps="2"><span class="ln">72</span><span>      delta = r[t] + <span class="o">γ</span>*next_v*nonterm - v[t]</span></div>
+          <div class="cl" data-steps="2"><span class="ln">73</span><span>      last_gae = delta + <span class="o">γ</span>*<span class="o">λ</span>*nonterm*last_gae</span></div>
+          <div class="cl" data-steps="2"><span class="ln">74</span><span>      advantages[t] = last_gae</span></div>
+          <div class="cl" data-steps="3"><span class="ln">77</span><span>    returns = advantages + values</span></div>
+        </div>
+      </div>
+      <div class="net-right reveal d2">
+        <canvas id="gaeCanvas" class="net-canvas"></canvas>
+        <div class="exp-stack net-exps">
+          <div class="exp" data-step="1"><div class="enum">01</div><h3>Walk backwards</h3><p>Go from the <b>last step to the first</b>. Why backward? Each step's advantage <b>reuses the one just computed</b> for the future → the whole thing is one efficient pass.</p></div>
+          <div class="exp" data-step="2"><div class="enum">02</div><h3>δ, then accumulate</h3><p><code>δ</code> = a <b>one-step surprise</b> (<code>reward + γ·next − current</code>). Then <code>last_gae = δ + γλ·(carry from the future)</code> — <b>nearer steps count more</b>, the rest decays by <code>γλ</code>.</p></div>
+          <div class="exp" data-step="3"><div class="enum">03</div><h3>Two targets</h3><p><b>advantage</b> → trains the Actor ("better than expected?"). <b>returns = advantage + value</b> → trains the Critic.</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="step-ind"><span class="sd"></span><span class="sd"></span><span class="sd"></span></div>
+  </div>
+</section>
+
+<!-- ============ 14. RESULTS: BASELINE VIDEO (behavior over training) ============ -->
+<section class="slide">
+  <div class="slide-content">
+    <div class="kicker reveal"><span class="num">10</span> Results · Baseline video</div>
+    <h2 class="title reveal">Baseline — how behavior <span class="ac">develops over training</span></h2>
+    <p class="lead reveal">Same map (fixed seed), replayed at five training checkpoints — denser early, where learning changes fastest.</p>
+    <!-- Drop files in presentation/assets/ : baseline_iter0020 / 0100 / 0400 / 1000 / 2000 .mp4 -->
+    <div class="media-row five">
+      <div class="media-ph reveal d1"><video class="mvid" src="assets/baseline_iter0020.mp4" autoplay loop muted playsinline onloadeddata="this.parentElement.querySelector('.inner').style.display='none'" onerror="this.style.display='none'"></video><div class="inner"><div class="picon">🎲</div><div class="ptext">Random</div><div class="psub">iter 20</div></div><div class="media-cap">twitching</div></div>
+      <div class="media-ph reveal d1"><video class="mvid" src="assets/baseline_iter0100.mp4" autoplay loop muted playsinline onloadeddata="this.parentElement.querySelector('.inner').style.display='none'" onerror="this.style.display='none'"></video><div class="inner"><div class="picon">👀</div><div class="ptext">Instinct</div><div class="psub">iter 100</div></div><div class="media-cap">notices prey</div></div>
+      <div class="media-ph reveal d2"><video class="mvid" src="assets/baseline_iter0400.mp4" autoplay loop muted playsinline onloadeddata="this.parentElement.querySelector('.inner').style.display='none'" onerror="this.style.display='none'"></video><div class="inner"><div class="picon">⚡</div><div class="ptext">The chase</div><div class="psub">iter 400</div></div><div class="media-cap">chase &amp; flee</div></div>
+      <div class="media-ph reveal d2"><video class="mvid" src="assets/baseline_iter1000.mp4" autoplay loop muted playsinline onloadeddata="this.parentElement.querySelector('.inner').style.display='none'" onerror="this.style.display='none'"></video><div class="inner"><div class="picon">🎯</div><div class="ptext">Skilled</div><div class="psub">iter 1000</div></div><div class="media-cap">clean moves</div></div>
+      <div class="media-ph reveal d3"><video class="mvid" src="assets/baseline_iter2000.mp4" autoplay loop muted playsinline onloadeddata="this.parentElement.querySelector('.inner').style.display='none'" onerror="this.style.display='none'"></video><div class="inner"><div class="picon">🏆</div><div class="ptext">Balanced</div><div class="psub">iter 2000</div></div><div class="media-cap">co-evolved</div></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.stagetab{width:100%;border-collapse:collapse;font-size:calc(var(--small-size)*.8)}
+.stagetab th,.stagetab td{padding:.3em .35em;text-align:center;border-bottom:1px solid var(--line)}
+.stagetab th{font-family:var(--font-mono);color:var(--dim);font-weight:600;font-size:.85em}
+.stagetab td:first-child,.stagetab th:first-child{text-align:left;font-weight:600}
+.stagetab td:last-child,.stagetab th:last-child{text-align:left;color:var(--ink2)}
+.stagetab .d{color:var(--deer);font-weight:700;font-family:var(--font-mono)}
+.stagetab .t{color:var(--tiger);font-weight:700;font-family:var(--font-mono)}
+.stagetab tbody tr:last-child td{border-bottom:none}
+.stagetab .peak{background:rgba(239,108,46,.10)}
+.stagetab .rebound{background:rgba(31,157,87,.10)}
+</style>
+<!-- ============ 15. RESULTS: BASELINE LEARNING CURVE ============ -->
+<section class="slide">
+  <div class="slide-content">
+    <div class="kicker reveal"><span class="num">10</span> Results · Baseline</div>
+    <h2 class="title reveal">The <span class="ac">graph &amp; the numbers</span></h2>
+    <div class="graph-wrap">
+      <div class="graph-img reveal d1">
+        <img src="../my_drl/plots/reward.png" alt="baseline learning curve" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+        <div class="ph" style="display:none">📈 reward.png — run plot.py after training</div>
+      </div>
+      <div class="graph-note reveal d2">
+        <table class="stagetab">
+          <thead><tr><th>stage</th><th>iter</th><th>🦌 deer</th><th>🐯 tiger</th><th>what's happening</th></tr></thead>
+          <tbody>
+            <tr><td>Random</td><td>20</td><td class="d">+0.15</td><td class="t">−0.05</td><td>tiger can't catch yet</td></tr>
+            <tr><td>Instinct</td><td>100</td><td class="d">+0.03</td><td class="t">+0.04</td><td>tiger climbing (even)</td></tr>
+            <tr><td>Chase</td><td>400</td><td class="d">+0.04</td><td class="t">+0.08</td><td>tiger learning to hunt</td></tr>
+            <tr><td>Skilled</td><td>1000</td><td class="d">+0.10</td><td class="t">0.00</td><td>deer ahead again</td></tr>
+            <tr><td>Balanced</td><td>2000</td><td class="d">+0.12</td><td class="t">−0.01</td><td>deer steady</td></tr>
+          </tbody>
+        </table>
+        <p style="color:var(--ink2);font-size:calc(var(--small-size)*.9);margin-top:.7rem">On the curve, the tiger's <b>single biggest surge is ≈ iter 1450</b> (tiger <span class="t">+0.21</span>, deer <span class="d">−0.13</span>) — <b>between</b> the 1000 &amp; 2000 checkpoints — then the deer <b>counter-adapts</b> back to +0.12. The two always move <span class="hl">opposite</span> = the arms race.</p>
+        <p style="color:var(--dim);font-size:calc(var(--small-size)*.82);font-family:var(--font-mono);margin-top:.5rem">* deer &amp; tiger rewards use different scales — read each one's <b>own trend</b>, not deer-vs-tiger. &nbsp; exploration: deer entropy 2.84→3.87↑, tiger 2.84→2.64↓</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.methrow{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(.6rem,1.4vw,1rem);margin:clamp(.5rem,1.8vh,1rem) 0}
+.meth{border:1.5px solid var(--line);border-radius:12px;padding:clamp(.5rem,1.2vh,.8rem) clamp(.7rem,1.3vw,1rem);background:#fff;box-shadow:0 6px 18px rgba(20,30,60,.04)}
+.meth .mh{display:flex;align-items:center;gap:.5em;font-weight:700;color:var(--ink);font-size:var(--small-size)}
+.meth .mdot{width:.8em;height:.8em;border-radius:50%;flex:none}
+.meth .base{background:#2f6df0}.meth .l2{background:#d9534f}.meth .dr{background:#2a9d4a}
+.meth .tag{font-family:var(--font-mono);color:var(--dim);font-weight:600;font-size:.78em}
+.meth p{margin:.3rem 0 0;color:var(--ink2);font-size:calc(var(--small-size)*.85);line-height:1.45;font-weight:500}
+.verdict{margin-top:.8rem;padding:clamp(.6rem,1.4vh,.95rem) clamp(.7rem,1.4vw,1.1rem);border-left:4px solid var(--accent);background:rgba(47,109,240,.06);border-radius:8px;color:var(--ink);font-size:var(--small-size);line-height:1.5;font-weight:500}
+</style>
+<!-- ============ 16. RESULTS: REGULARIZATION EXPERIMENTS ============ -->
+<section class="slide">
+  <div class="slide-content">
+    <div class="kicker reveal"><span class="num">10</span> Results · Experiments</div>
+    <h2 class="title reveal">Regularization — <span class="ac">does it actually help?</span></h2>
+    <div class="methrow reveal d1">
+      <div class="meth"><div class="mh"><span class="mdot base"></span>Baseline</div><p>no regularization — plain PPO.</p></div>
+      <div class="meth"><div class="mh"><span class="mdot l2"></span>L2 weight decay <span class="tag">wd=1e-3</span></div><p>gently shrink all weights → discourage over-confident, extreme values.</p></div>
+      <div class="meth"><div class="mh"><span class="mdot dr"></span>Critic dropout <span class="tag">0.2</span></div><p>randomly mute 20% of Critic neurons each step → can't lean on any one.</p></div>
+    </div>
+    <div class="graph-wrap">
+      <div class="graph-img reveal d2">
+        <img src="../my_drl/plots/cmp_all3.png" alt="experiment comparison" onerror="this.style.display='none';this.nextElementSibling.style.display='flex'">
+        <div class="ph" style="display:none">📊 cmp_all3.png — run compare.py</div>
+      </div>
+      <div class="graph-note reveal d2">
+        <ul class="bullets">
+          <li><b>Performance (reward):</b> all three ≈ the same → <span class="hl">no winner</span>, regularization didn't help or hurt</li>
+          <li><b>Tiger exploration (entropy):</b> suppressed → baseline <b>2.65</b> &gt; dropout <b>2.45</b> &gt; L2 <b>2.30</b></li>
+          <li><b>Deer exploration:</b> unchanged — rises 2.8 → 3.8 in all three</li>
+        </ul>
+        <p class="verdict">💡 For this task the <b>plain baseline was already enough.</b> L2 / dropout changed <b>nothing in performance</b> — their only effect was making the <b>tiger more decisive</b> (less random exploration). The deer ignored them completely.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.future{display:grid;grid-template-columns:1fr 1fr;gap:clamp(1rem,2.5vw,2rem);margin-top:clamp(1rem,3vh,1.8rem)}
+.future .card h4{font-size:var(--small-size);margin:0 0 .8rem;color:var(--ink);font-weight:700}
+.future .card.cut{border-top:4px solid var(--dim)}
+.future .card.next{border-top:4px solid var(--accent)}
+.future .bullets{margin:0;padding-left:1.1em}
+.future .bullets li{margin-bottom:.65rem;font-size:calc(var(--small-size)*.95);line-height:1.5;color:var(--ink2);font-weight:500}
+.future .bullets li b{color:var(--ink)}
+.future .dimnote{color:var(--dim);font-size:.88em}
+</style>
+<!-- ============ 17. FUTURE WORK ============ -->
+<section class="slide">
+  <div class="slide-content">
+    <div class="kicker reveal"><span class="num">11</span> Future work</div>
+    <h2 class="title reveal">What I'd <span class="ac">explore next</span></h2>
+    <div class="future">
+      <div class="card cut reveal d1">
+        <h4>① Planned, but cut to keep scope</h4>
+        <ul class="bullets">
+          <li><b>CNN policy + filter visualization</b> — camera-image input vs vector observations; inspect the learned filters &amp; feature maps. <span class="dimnote">(the biggest cut — it would roughly double the project)</span></li>
+          <li><b>Mode-collapse study</b> — deliberately destabilize via learning rate / network capacity to mirror <b>GAN-style training failure</b> in adversarial co-evolution.</li>
+          <li><b>Generalization under perturbation</b> — add <b>Batch Normalization</b> and test robustness when the environment changes (so far: Dropout &amp; Weight Decay on a fixed map).</li>
+        </ul>
+      </div>
+      <div class="card next reveal d2">
+        <h4>② Toward a more realistic ecosystem</h4>
+        <ul class="bullets">
+          <li><b>Ambush, not just chase</b> — let the tiger <b>hide and wait</b>, then strike. Real predators ambush rather than pure pursuit.</li>
+          <li><b>Grazing prey</b> — the deer must <b>pause to eat</b>, creating a risk/reward tradeoff: stopping to feed leaves it vulnerable.</li>
+          <li><b>Fix wall-trapping</b> — agents currently get <b>stuck against walls</b> and can't escape; improve collision / steering so they recover.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 18. CLOSING ============ -->
+<section class="slide title-slide">
+  <div class="tcenter">
+    <div class="eyebrow reveal">Thank you</div>
+    <h1 class="reveal" style="font-size:clamp(1.6rem,4.5vw,3.2rem)">From reward functions to a living <span class="hl">arms race</span></h1>
+    <div class="creatures reveal">🦌 &nbsp;⚔️&nbsp; 🐯</div>
+    <div class="rule reveal"></div>
+    <div class="author reveal"><span class="id">22100077</span> &nbsp;·&nbsp; Kim, Dogyung &nbsp;·&nbsp; Q&amp;A</div>
+  </div>
+</section>
+
+<script>
+/* ===== CONTROLLER ===== */
+class Deck{
+  constructor(){
+    this.slides=[...document.querySelectorAll('.slide')];this.current=0;
+    this.dotsEl=document.querySelector('.nav-dots');this.bar=document.querySelector('.progress-bar');this.numEl=document.querySelector('.slide-num');
+    this.buildDots();this.initSteps();this.observe();this.bindKeys();this.bindTouch();this.update(0);
+  }
+  buildDots(){this.dotsEl.innerHTML='';this.slides.forEach((s,i)=>{const b=document.createElement('button');b.setAttribute('aria-label','slide '+(i+1));b.addEventListener('click',()=>this.go(i));this.dotsEl.appendChild(b);});}
+  initSteps(){this.slides.forEach(s=>{if(s.hasAttribute('data-steps'))setStep(s,+s.dataset.cur||1);});}
+  observe(){const io=new IntersectionObserver((es)=>{es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('visible');const i=this.slides.indexOf(e.target);if(i>=0){this.current=i;this.update(i);}}});},{threshold:0.55});this.slides.forEach(s=>io.observe(s));}
+  update(i){this.bar.style.width=(i/(this.slides.length-1)*100)+'%';this.numEl.textContent=(i+1)+' / '+this.slides.length;[...this.dotsEl.children].forEach((d,k)=>d.classList.toggle('on',k===i));}
+  go(i){i=Math.max(0,Math.min(i,this.slides.length-1));this.current=i;this.slides[i].scrollIntoView({behavior:'smooth'});this.update(i);}
+  next(){const s=this.slides[this.current];if(s.hasAttribute('data-steps')){const cur=+s.dataset.cur||1,max=+s.dataset.steps;if(cur<max){setStep(s,cur+1);return;}}this.go(this.current+1);}
+  prev(){const s=this.slides[this.current];if(s.hasAttribute('data-steps')){const cur=+s.dataset.cur||1;if(cur>1){setStep(s,cur-1);return;}}this.go(this.current-1);}
+  bindKeys(){document.addEventListener('keydown',(e)=>{
+    if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();editor.exportFile();return;}
+    if(e.target.isContentEditable){if(e.key==='Escape')e.target.blur();return;}
+    const k=e.key;
+    if(k==='ArrowRight'||k===' '){e.preventDefault();this.next();}
+    else if(k==='ArrowLeft'){e.preventDefault();this.prev();}
+    else if(k==='ArrowDown'||k==='PageDown'){e.preventDefault();this.go(this.current+1);}
+    else if(k==='ArrowUp'||k==='PageUp'){e.preventDefault();this.go(this.current-1);}
+    else if(k==='Home'){e.preventDefault();this.go(0);}
+    else if(k==='End'){e.preventDefault();this.go(this.slides.length-1);}
+    else if(k==='f'||k==='F'){e.preventDefault();toggleFullscreen();}
+    else if(k==='e'||k==='E'){editor.toggleEditMode();}
+  });}
+  bindTouch(){let x0=null,y0=null;document.addEventListener('touchstart',e=>{x0=e.touches[0].clientX;y0=e.touches[0].clientY;},{passive:true});document.addEventListener('touchend',e=>{if(x0===null)return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;if(Math.abs(dx)>Math.abs(dy)&&Math.abs(dx)>50){dx<0?this.next():this.prev();}else if(Math.abs(dy)>50){dy<0?this.go(this.current+1):this.go(this.current-1);}x0=y0=null;},{passive:true});}
+}
+function setStep(slide,step){
+  slide.dataset.cur=step;
+  slide.querySelectorAll('.code .cl').forEach(l=>{const steps=(l.dataset.steps||'').split(/[ ,]+/).filter(Boolean);const on=steps.includes(String(step));l.classList.toggle('hl',on);l.classList.toggle('dim',steps.length>0&&!on);});
+  slide.querySelectorAll('.exp[data-step]').forEach(x=>x.classList.toggle('active',x.dataset.step===String(step)));
+  slide.querySelectorAll('[data-show]').forEach(el=>el.classList.toggle('shown',step>=(+el.dataset.show||0)));
+  const ind=slide.querySelector('.step-ind');if(ind)[...ind.children].forEach((d,k)=>d.classList.toggle('on',k===step-1));
+}
+function toggleFullscreen(){if(!document.fullscreenElement){document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();}else{document.exitFullscreen&&document.exitFullscreen();}}
+
+/* ===== INLINE EDITING ===== */
+const EDIT_SEL='.slide h1,.slide h2,.lead,.bullets li,.card h4,.card p,.card .big,.exp h3,.exp p,.kicker,.media-cap,.author,.eyebrow,.rw h3,.fov-card h3,.brain h3,.stat';
+class Editor{
+  constructor(){this.isActive=false;this.restore();}
+  editableEls(){return document.querySelectorAll(EDIT_SEL);}
+  toggleEditMode(){this.isActive=!this.isActive;document.body.classList.toggle('edit-active',this.isActive);document.getElementById('editToggle').classList.toggle('active',this.isActive);document.getElementById('editBanner').classList.toggle('active',this.isActive);this.editableEls().forEach(el=>{if(this.isActive)el.setAttribute('contenteditable','true');else el.removeAttribute('contenteditable');});if(!this.isActive)this.save();}
+  save(){const m={};this.editableEls().forEach((el,i)=>m[i]=el.innerHTML);try{localStorage.setItem('deck_edits_v5',JSON.stringify(m));}catch(e){}}
+  restore(){let m;try{m=JSON.parse(localStorage.getItem('deck_edits_v5')||'null');}catch(e){return;}if(!m)return;this.editableEls().forEach((el,i)=>{if(m[i]!=null)el.innerHTML=m[i];});}
+  exportFile(){const eds=[...document.querySelectorAll('[contenteditable]')];eds.forEach(el=>el.removeAttribute('contenteditable'));document.body.classList.remove('edit-active');const tg=document.getElementById('editToggle'),bn=document.getElementById('editBanner');tg.classList.remove('active','show');bn.classList.remove('active');const html='<!DOCTYPE html>\n'+document.documentElement.outerHTML;if(this.isActive){document.body.classList.add('edit-active');eds.forEach(el=>el.setAttribute('contenteditable','true'));tg.classList.add('active');bn.classList.add('active');}const blob=new Blob([html],{type:'text/html'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='slides.html';a.click();URL.revokeObjectURL(a.href);}
+}
+const editor=new Editor();
+document.addEventListener('input',e=>{if(e.target.isContentEditable)editor.save();});
+(function(){const hot=document.querySelector('.edit-hotzone'),tg=document.getElementById('editToggle');let t=null;const show=()=>{clearTimeout(t);tg.classList.add('show');};const hide=()=>{t=setTimeout(()=>{if(!editor.isActive)tg.classList.remove('show');},400);};hot.addEventListener('mouseenter',show);hot.addEventListener('mouseleave',hide);tg.addEventListener('mouseenter',show);tg.addEventListener('mouseleave',hide);tg.addEventListener('click',()=>editor.toggleEditMode());hot.addEventListener('click',()=>editor.toggleEditMode());})();
+
+const deck=new Deck();
+</script>
+
+<!-- ===== THE CHASE: three.js 3D scene ===== -->
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+(function(){
+  const slide=document.getElementById('chaseSlide');
+  const canvas=document.getElementById('chaseCanvas');
+  if(!slide||!canvas) return;
+
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio,2));
+  const scene=new THREE.Scene();
+
+  // 45° down-looking camera (height === distance ⇒ 45°)
+  const camera=new THREE.PerspectiveCamera(50,1,0.1,300);
+  camera.position.set(0,24,24);
+  camera.lookAt(0,0,0);
+  function resize(){const w=slide.clientWidth||window.innerWidth,h=slide.clientHeight||window.innerHeight;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}
+  resize(); window.addEventListener('resize',resize);
+
+  // lights
+  scene.add(new THREE.HemisphereLight(0xffffff,0x4f7a4f,1.15));
+  const sun=new THREE.DirectionalLight(0xffffff,1.1); sun.position.set(6,12,4); scene.add(sun);
+
+  // green 3D ground (large plane, fades to sky at the far edge) + grid for depth
+  const ground=new THREE.Mesh(new THREE.PlaneGeometry(120,120),new THREE.MeshStandardMaterial({color:0x39a957,roughness:1}));
+  ground.rotation.x=-Math.PI/2; scene.add(ground);
+  const grid=new THREE.GridHelper(120,60,0x2f8f4a,0x2f8f4a); grid.position.y=0.01; grid.material.transparent=true; grid.material.opacity=0.30; scene.add(grid);
+
+  // load the two models, normalize size, stand on the ground
+  const loader=new GLTFLoader();
+  let deer=null, tiger=null;
+  const OFFSET=0; // model facing tweak (rotate 180° if they run backwards)
+  function load(url,cb){
+    loader.load(url,(g)=>{
+      const m=g.scene;
+      const b=new THREE.Box3().setFromObject(m); const s=new THREE.Vector3(); b.getSize(s);
+      m.scale.setScalar(2.6/Math.max(s.x,s.y,s.z));
+      const b2=new THREE.Box3().setFromObject(m); const c=new THREE.Vector3(); b2.getCenter(c);
+      m.position.x-=c.x; m.position.z-=c.z; m.position.y-=b2.min.y;
+      const wrap=new THREE.Group(); wrap.add(m); scene.add(wrap); cb(wrap);
+    },undefined,(e)=>console.warn('glb load failed',url,e));
+  }
+  load('assets/Deer_001.glb',(m)=>deer=m);
+  load('assets/Tiger_001.glb',(m)=>tiger=m);
+
+  // movement: deer wanders to random targets, tiger chases the deer
+  const ROAM=9, FLEE=5.5;
+  const dPos={x:4,z:0}, tPos={x:-7,z:5};
+  let dTgt={x:0,z:0};
+  function newTgt(){ dTgt={x:(Math.random()*2-1)*ROAM, z:(Math.random()*2-1)*ROAM}; }
+  newTgt();
+  function clamp(p){ p.x=Math.max(-ROAM,Math.min(ROAM,p.x)); p.z=Math.max(-ROAM,Math.min(ROAM,p.z)); }
+  function resetChase(){ // tiger caught the deer → respawn on opposite sides, far apart
+    const a=Math.random()*Math.PI*2, r=ROAM*0.65;
+    dPos.x=Math.cos(a)*r; dPos.z=Math.sin(a)*r;
+    tPos.x=-dPos.x; tPos.z=-dPos.z;
+  }
+
+  // only render while the slide is on screen
+  let visible=true;
+  new IntersectionObserver((es)=>es.forEach(e=>{ if(e.target===slide) visible=e.isIntersecting; }),{threshold:0.2}).observe(slide);
+
+  let last=performance.now();
+  function tick(now){
+    requestAnimationFrame(tick);
+    const dt=Math.min((now-last)/1000,0.05); last=now;
+    if(!visible) return;
+    if(deer){
+      // always flee from the tiger, with a tangential weave + gentle pull to center
+      const fx=dPos.x-tPos.x, fz=dPos.z-tPos.z, td=Math.hypot(fx,fz)||1;
+      const ax=fx/td, az=fz/td;                 // away from tiger
+      let vx=ax*0.85 - az*0.8;                   // away + sideways (circling)
+      let vz=az*0.85 + ax*0.8;
+      vx+=-dPos.x*0.05; vz+=-dPos.z*0.05;        // keep off the walls
+      const vl=Math.hypot(vx,vz)||1; vx/=vl; vz/=vl;
+      const sp=4.6*dt; dPos.x+=vx*sp; dPos.z+=vz*sp; clamp(dPos);
+      deer.rotation.y=Math.atan2(vx,vz)+OFFSET;
+      deer.position.set(dPos.x, Math.abs(Math.sin(now/110))*0.2, dPos.z);
+    }
+    if(tiger&&deer){
+      let dx=dPos.x-tPos.x, dz=dPos.z-tPos.z, dist=Math.hypot(dx,dz)||1;
+      const sp=4.85*dt; tPos.x+=dx/dist*sp; tPos.z+=dz/dist*sp; clamp(tPos);
+      tiger.rotation.y=Math.atan2(dx,dz)+OFFSET;
+      tiger.position.set(tPos.x, Math.abs(Math.sin(now/100+1))*0.2, tPos.z);
+      // caught? → reset the chase
+      if(Math.hypot(dPos.x-tPos.x, dPos.z-tPos.z)<1.5) resetChase();
+    }
+    renderer.render(scene,camera);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+
+<!-- ===== MLPActor diagram — synced to the highlighted code step ===== -->
+<script>
+(function(){
+  const cv=document.getElementById('netCanvas'); if(!cv) return;
+  const slide=cv.closest('.slide'); const ctx=cv.getContext('2d');
+  const layers=[5,8,8,4];                 // obs · 256 · 256 · (mean+log_std)
+  function resize(){const r=cv.getBoundingClientRect();const dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
+  function pts(w,h){const padX=w*0.14,padY=h*0.18,cols=layers.length,out=[];layers.forEach((n,li)=>{const x=padX+(w-2*padX)*(li/(cols-1));const a=[];for(let i=0;i<n;i++){const y=padY+(h-2*padY)*(n<2?0.5:i/(n-1));a.push({x,y});}out.push(a);});return out;}
+  let visible=true;
+  new IntersectionObserver(es=>es.forEach(e=>{if(e.target===slide){visible=e.isIntersecting;if(visible)resize();}}),{threshold:0.15}).observe(slide);
+  window.addEventListener('resize',resize); resize();
+  const t0=performance.now();
+  function cap(w,h,txt){ctx.fillStyle='rgba(70,75,85,.95)';ctx.font='700 '+Math.max(11,w*0.036)+'px IBM Plex Sans,sans-serif';ctx.textAlign='center';ctx.fillText(txt,w/2,h-7);}
+  function drawMLP(w,h,now,step){
+    const P=pts(w,h), phase=((now-t0)/2400)%1, px=w*0.14+(w*0.72)*phase;
+    const la=li=>step===2?(li<=2?1:.14):step===5?(li===3?1:.14):1;   // trunk vs head highlight
+    for(let li=0;li<P.length-1;li++){const al=Math.min(la(li),la(li+1));for(const a of P[li])for(const b of P[li+1]){const mid=(a.x+b.x)/2,near=step===1?1-Math.min(1,Math.abs(mid-px)/(w*0.14)):.35;ctx.strokeStyle='rgba(47,109,240,'+(al*(0.05+0.4*near))+')';ctx.lineWidth=.5+1.2*near;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}}
+    P.forEach((col,li)=>col.forEach(p=>{const last=li===P.length-1,al=la(li),near=step===1?1-Math.min(1,Math.abs(p.x-px)/(w*0.1)):.6;ctx.fillStyle='rgba('+(last?'31,157,87':'47,109,240')+','+(al*(0.45+0.55*near))+')';ctx.beginPath();ctx.arc(p.x,p.y,4+3*near,0,7);ctx.fill();}));
+    cap(w,h, step===2?'shared trunk → 256-dim features':step===5?'heads → mean + log_std':'obs → 256 → 256 → mean + log_std');
+  }
+  function drawTanh(w,h,now){
+    const x0=w*0.16,x1=w*0.84,cx=(x0+x1)/2,y0=h*0.52,amp=h*0.32;
+    ctx.strokeStyle='rgba(180,185,195,.6)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y0);ctx.moveTo(cx,y0-amp-8);ctx.lineTo(cx,y0+amp+8);ctx.stroke();
+    ctx.strokeStyle='rgba(180,185,195,.5)';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(x0,y0-amp);ctx.lineTo(x1,y0-amp);ctx.moveTo(x0,y0+amp);ctx.lineTo(x1,y0+amp);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='rgba(120,125,135,.95)';ctx.font='600 '+Math.max(9,w*0.026)+'px JetBrains Mono,monospace';ctx.textAlign='right';ctx.fillText('+1',cx-6,y0-amp+3);ctx.fillText('−1',cx-6,y0+amp+4);
+    const prog=Math.min(1,((now-t0)%3000)/1500);
+    ctx.strokeStyle='rgba(47,109,240,.95)';ctx.lineWidth=2.6;ctx.beginPath();let started=false;
+    for(let px=x0;px<=x1;px+=2){const fr=(px-x0)/(x1-x0);if(fr>prog)break;const t=((px-cx)/((x1-x0)/2))*3,y=y0-amp*Math.tanh(t);started?ctx.lineTo(px,y):(ctx.moveTo(px,y),started=true);}
+    ctx.stroke();
+    cap(w,h,'Tanh: squash any value to −1 ~ +1');
+  }
+  function drawOrtho(w,h,now){
+    const P=pts(w,h),px=w*0.16+(w*0.68)*(((now-t0)/1800)%1),cy=h*0.50,bh=h*0.42,bw=Math.max(10,w*0.06),top=cy-bh/2,names=['obs','256','256','out'];
+    ctx.strokeStyle='rgba(180,185,195,.5)';ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(w*0.10,top);ctx.lineTo(w*0.90,top);ctx.stroke();ctx.setLineDash([]);
+    P.forEach((col,li)=>{const x=col[0].x,near=1-Math.min(1,Math.abs(x-px)/(w*0.10));
+      ctx.fillStyle='rgba(47,109,240,'+(0.30+0.55*near)+')';ctx.fillRect(x-bw/2,top,bw,bh);
+      ctx.fillStyle='rgba(120,125,135,.9)';ctx.font='600 '+Math.max(9,w*0.024)+'px JetBrains Mono,monospace';ctx.textAlign='center';ctx.fillText(names[li],x,cy+bh/2+15);});
+    cap(w,h,'orthogonal init → signal size stays the same across layers');
+  }
+  function dot(x,cx,sig,base,amp,color,r){const g=Math.exp(-Math.pow((x-cx)/sig,2)/2),y=base-amp*g;ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();return y;}
+  function drawGauss(w,h,now,step){
+    const cx=w/2, base=h*0.72, amp=h*0.46, sig=w*0.12;
+    ctx.strokeStyle='rgba(47,109,240,.9)';ctx.lineWidth=2.5;ctx.beginPath();
+    for(let x=w*0.12;x<=w*0.88;x+=2){const g=Math.exp(-Math.pow((x-cx)/sig,2)/2),y=base-amp*g;x===w*0.12?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.stroke();
+    ctx.strokeStyle='rgba(180,185,195,.6)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(w*0.1,base);ctx.lineTo(w*0.9,base);ctx.stroke();
+    ctx.strokeStyle='rgba(180,185,195,.55)';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(cx,base);ctx.lineTo(cx,base-amp);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='rgba(120,125,135,.9)';ctx.font='600 '+Math.max(9,w*0.026)+'px JetBrains Mono,monospace';ctx.textAlign='center';ctx.fillText('mean',cx,base+15);
+    let c='a Gaussian:  N(mean, std)';
+    if(step===7){const ph=(now-t0)/650,sx=cx+sig*1.2*Math.sin(ph)*Math.cos(ph*0.37),y=dot(sx,cx,sig,base,amp,'rgba(239,108,46,1)',7);ctx.strokeStyle='rgba(239,108,46,.5)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(sx,base);ctx.lineTo(sx,y);ctx.stroke();ctx.setLineDash([]);c='sample → explore';}
+    else if(step===8){const ax=cx+sig*0.85,y=dot(ax,cx,sig,base,amp,'rgba(31,157,87,1)',7);ctx.strokeStyle='rgba(31,157,87,.6)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(ax,base);ctx.lineTo(ax,y);ctx.stroke();ctx.setLineDash([]);c='re-score a given action';}
+    else if(step===9){dot(cx,cx,sig,base,amp,'rgba(31,157,87,1)',8);c='just the mean (no sampling)';}
+    cap(w,h,c);
+  }
+  function draw(now){requestAnimationFrame(draw);if(!visible)return;const r=cv.getBoundingClientRect(),w=r.width,h=r.height;ctx.clearRect(0,0,w,h);const step=+(slide.dataset.cur||1);if(step===3)drawTanh(w,h,now);else if(step===4)drawOrtho(w,h,now);else if(step<=5)drawMLP(w,h,now,step);else drawGauss(w,h,now,step);}
+  requestAnimationFrame(draw);
+})();
+</script>
+
+<!-- ===== MLPCritic diagram — synced to the highlighted code step ===== -->
+<script>
+(function(){
+  const cv=document.getElementById('criticCanvas'); if(!cv) return;
+  const slide=cv.closest('.slide'); const ctx=cv.getContext('2d');
+  const layers=[5,8,8,1];                 // obs · 256 · 256 · value
+  function resize(){const r=cv.getBoundingClientRect();const dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
+  function pts(w,h){const padX=w*0.14,padY=h*0.18,cols=layers.length,out=[];layers.forEach((n,li)=>{const x=padX+(w-2*padX)*(li/(cols-1));const a=[];for(let i=0;i<n;i++){const y=padY+(h-2*padY)*(n<2?0.5:i/(n-1));a.push({x,y});}out.push(a);});return out;}
+  let visible=true;
+  new IntersectionObserver(es=>es.forEach(e=>{if(e.target===slide){visible=e.isIntersecting;if(visible)resize();}}),{threshold:0.15}).observe(slide);
+  window.addEventListener('resize',resize); resize();
+  const t0=performance.now();
+  function cap(w,h,txt){ctx.fillStyle='rgba(70,75,85,.95)';ctx.font='700 '+Math.max(11,w*0.036)+'px IBM Plex Sans,sans-serif';ctx.textAlign='center';ctx.fillText(txt,w/2,h-7);}
+  function drawMLP(w,h,now,step){
+    const P=pts(w,h), phase=((now-t0)/2400)%1, px=w*0.14+(w*0.72)*phase;
+    const la=li=>step===2?(li<=2?1:.14):step===3?(li===3?1:.14):1;
+    for(let li=0;li<P.length-1;li++){const al=Math.min(la(li),la(li+1));for(const a of P[li])for(const b of P[li+1]){const mid=(a.x+b.x)/2,near=step===1?1-Math.min(1,Math.abs(mid-px)/(w*0.14)):.35;ctx.strokeStyle='rgba(47,109,240,'+(al*(0.05+0.4*near))+')';ctx.lineWidth=.5+1.2*near;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();}}
+    P.forEach((col,li)=>col.forEach(p=>{const last=li===P.length-1,al=la(li),near=step===1?1-Math.min(1,Math.abs(p.x-px)/(w*0.1)):.6;ctx.fillStyle='rgba('+(last?'31,157,87':'47,109,240')+','+(al*(0.45+0.55*near))+')';ctx.beginPath();ctx.arc(p.x,p.y,4+3*near+(last?3:0),0,7);ctx.fill();}));
+    cap(w,h, step===2?'shared trunk → 256-dim features':step===3?'value head → one number':'obs → 256 → 256 → one value V(s)');
+  }
+  function drawValue(w,h,now){
+    const x0=w*0.16,x1=w*0.84,y=h*0.56;
+    ctx.strokeStyle='rgba(180,185,195,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1,y);ctx.stroke();
+    ctx.fillStyle='rgba(120,125,135,.9)';ctx.font='600 '+Math.max(9,w*0.026)+'px IBM Plex Sans,sans-serif';ctx.textAlign='left';ctx.fillText('bad state',x0,y+20);ctx.textAlign='right';ctx.fillText('good state',x1,y+20);
+    const ph=(now-t0)/1200, frac=0.5+0.34*Math.sin(ph)*Math.cos(ph*0.4), mx=x0+(x1-x0)*frac, val=frac*8-2;
+    ctx.strokeStyle='rgba(31,157,87,.55)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(mx,y);ctx.lineTo(mx,y-h*0.20);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='rgba(31,157,87,1)';ctx.beginPath();ctx.arc(mx,y,8,0,7);ctx.fill();
+    ctx.fillStyle='rgba(31,157,87,1)';ctx.font='700 '+Math.max(13,w*0.05)+'px JetBrains Mono,monospace';ctx.textAlign='center';ctx.fillText('V(s) = '+val.toFixed(1),mx,y-h*0.20-8);
+    cap(w,h,'one number: how good is this state?');
+  }
+  function draw(now){requestAnimationFrame(draw);if(!visible)return;const r=cv.getBoundingClientRect(),w=r.width,h=r.height;ctx.clearRect(0,0,w,h);const step=+(slide.dataset.cur||1);if(step===4)drawValue(w,h,now);else drawMLP(w,h,now,step);}
+  requestAnimationFrame(draw);
+})();
+</script>
+
+<!-- ===== PPO update diagram — synced to the highlighted code step ===== -->
+<script>
+(function(){
+  const cv=document.getElementById('ppoCanvas'); if(!cv) return;
+  const slide=cv.closest('.slide'); const ctx=cv.getContext('2d');
+  function resize(){const r=cv.getBoundingClientRect();const dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
+  let visible=true;
+  new IntersectionObserver(es=>es.forEach(e=>{if(e.target===slide){visible=e.isIntersecting;if(visible)resize();}}),{threshold:0.15}).observe(slide);
+  window.addEventListener('resize',resize); resize();
+  const t0=performance.now();
+  function cap(w,h,txt){ctx.fillStyle='rgba(70,75,85,.95)';ctx.font='700 '+Math.max(11,w*0.034)+'px IBM Plex Sans,sans-serif';ctx.textAlign='center';ctx.fillText(txt,w/2,h-7);}
+  // 1) re-score the same action under old vs new policy
+  function drawRescore(w,h,now){
+    const base=h*0.78,amp=h*0.5,sig=w*0.085,cxO=w*0.42,cxN=w*0.50+Math.sin((now-t0)/1100)*w*0.05,a0=w*0.66;
+    const G=(x,cx)=>Math.exp(-Math.pow((x-cx)/sig,2)/2);
+    ctx.strokeStyle='rgba(180,185,195,.5)';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(w*0.1,base);ctx.lineTo(w*0.9,base);ctx.stroke();
+    ctx.strokeStyle='rgba(150,155,165,.85)';ctx.lineWidth=2;ctx.beginPath();for(let x=w*0.12;x<=w*0.88;x+=2){const y=base-amp*G(x,cxO);x===w*0.12?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.stroke();
+    ctx.strokeStyle='rgba(47,109,240,.95)';ctx.lineWidth=2.6;ctx.beginPath();for(let x=w*0.12;x<=w*0.88;x+=2){const y=base-amp*G(x,cxN);x===w*0.12?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.stroke();
+    ctx.strokeStyle='rgba(120,125,135,.6)';ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(a0,base);ctx.lineTo(a0,base-amp-6);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='rgba(150,155,165,1)';ctx.beginPath();ctx.arc(a0,base-amp*G(a0,cxO),6,0,7);ctx.fill();
+    ctx.fillStyle='rgba(47,109,240,1)';ctx.beginPath();ctx.arc(a0,base-amp*G(a0,cxN),6,0,7);ctx.fill();
+    ctx.font='600 '+Math.max(9,w*0.024)+'px IBM Plex Sans,sans-serif';ctx.textAlign='left';
+    ctx.fillStyle='rgba(150,155,165,1)';ctx.fillText('old π',w*0.13,base-amp*0.4);
+    ctx.fillStyle='rgba(47,109,240,1)';ctx.fillText('new π',w*0.13,base-amp*0.4+Math.max(15,w*0.03));
+    ctx.fillStyle='rgba(120,125,135,.9)';ctx.textAlign='center';ctx.fillText('same action',a0,base+16);
+    cap(w,h,'re-score the same action under the new policy');
+  }
+  const Xr=(w,rr)=>w*0.16+(w*0.68)*((rr-0.5)/1.0);   // ratio 0.5..1.5 → x
+  // 2) ratio relative to 1
+  function drawRatio(w,h,now){
+    const y=h*0.5,r=1+0.42*Math.sin((now-t0)/950),X=Xr(w,r);
+    ctx.strokeStyle='rgba(180,185,195,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(w*0.16,y);ctx.lineTo(w*0.84,y);ctx.stroke();
+    ctx.strokeStyle='rgba(120,125,135,.6)';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(Xr(w,1),y-12);ctx.lineTo(Xr(w,1),y+12);ctx.stroke();
+    ctx.fillStyle='rgba(120,125,135,.9)';ctx.font='600 '+Math.max(9,w*0.024)+'px JetBrains Mono,monospace';ctx.textAlign='center';ctx.fillText('1.0  (no change)',Xr(w,1),y+26);
+    const col=r>=1?'rgba(31,157,87':'rgba(239,108,46';
+    ctx.strokeStyle=col+',.5)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(X,y);ctx.lineTo(X,y-h*0.22);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=col+',1)';ctx.beginPath();ctx.arc(X,y,8,0,7);ctx.fill();
+    ctx.font='700 '+Math.max(12,w*0.044)+'px JetBrains Mono,monospace';ctx.fillText('ratio = '+r.toFixed(2),X,y-h*0.22-8);
+    cap(w,h,'ratio = new ÷ old  (how much more likely now)');
+  }
+  // 3) clip band — the heart
+  function drawClip(w,h,now){
+    const y=h*0.5,eps=0.2,bx0=Xr(w,1-eps),bx1=Xr(w,1+eps),raw=1+0.45*Math.sin((now-t0)/1100),clip=Math.max(1-eps,Math.min(1+eps,raw));
+    ctx.fillStyle='rgba(31,157,87,.13)';ctx.fillRect(bx0,y-h*0.2,bx1-bx0,h*0.4);
+    ctx.strokeStyle='rgba(31,157,87,.6)';ctx.lineWidth=1.5;ctx.strokeRect(bx0,y-h*0.2,bx1-bx0,h*0.4);
+    ctx.strokeStyle='rgba(180,185,195,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(w*0.14,y);ctx.lineTo(w*0.86,y);ctx.stroke();
+    ctx.fillStyle='rgba(31,157,87,.95)';ctx.font='600 '+Math.max(9,w*0.022)+'px JetBrains Mono,monospace';ctx.textAlign='center';ctx.fillText('1−ε',bx0,y+h*0.2+16);ctx.fillText('1+ε',bx1,y+h*0.2+16);
+    const Xraw=Xr(w,raw),Xcl=Xr(w,clip);
+    if(Math.abs(raw-clip)>0.001){ctx.strokeStyle='rgba(239,108,46,.4)';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(Xraw,y-h*0.12);ctx.lineTo(Xcl,y);ctx.stroke();ctx.setLineDash([]);}
+    ctx.strokeStyle='rgba(239,108,46,.9)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(Xraw,y-h*0.12,6,0,7);ctx.stroke();
+    ctx.fillStyle='rgba(239,108,46,.9)';ctx.font='600 '+Math.max(8,w*0.02)+'px JetBrains Mono,monospace';ctx.fillText('raw',Xraw,y-h*0.12-11);
+    ctx.fillStyle='rgba(31,157,87,1)';ctx.beginPath();ctx.arc(Xcl,y,8,0,7);ctx.fill();
+    cap(w,h,'clip → the update can’t escape [1−ε, 1+ε]');
+  }
+  // 4) value loss — pull V(s) toward the return
+  function drawValueLoss(w,h,now){
+    const xc=w*0.5,half=w*0.26,yR=h*0.30,t=((now-t0)%3200)/3200,yP=h*0.74-(h*0.74-yR)*t;
+    ctx.strokeStyle='rgba(31,157,87,.9)';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(xc-half,yR);ctx.lineTo(xc+half,yR);ctx.stroke();
+    ctx.fillStyle='rgba(31,157,87,1)';ctx.font='600 '+Math.max(9,w*0.024)+'px IBM Plex Sans,sans-serif';ctx.textAlign='center';ctx.fillText('actual return',xc,yR-8);
+    ctx.strokeStyle='rgba(47,109,240,.95)';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(xc-half,yP);ctx.lineTo(xc+half,yP);ctx.stroke();
+    ctx.fillStyle='rgba(47,109,240,1)';ctx.fillText('V(s) prediction',xc,yP+18);
+    if(yP-yR>8){ctx.strokeStyle='rgba(120,125,135,.7)';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(xc+half*0.5,yR);ctx.lineTo(xc+half*0.5,yP);ctx.stroke();ctx.fillStyle='rgba(120,125,135,.95)';ctx.textAlign='left';ctx.fillText('error²',xc+half*0.55,(yR+yP)/2+4);}
+    cap(w,h,'value loss: pull V(s) toward the actual return');
+  }
+  // 5) combined loss — three components
+  function drawTotalLoss(w,h,now){
+    const base=h*0.74,maxH=h*0.46,bw=w*0.13,gap=w*0.04,wob=0.85+0.15*Math.sin((now-t0)/700);
+    const bars=[['policy','rgba(47,109,240',0.92],['value','rgba(31,157,87',0.55],['entropy','rgba(239,108,46',0.4]];
+    let x=w*0.12,sum=0;
+    bars.forEach((b,i)=>{const hh=maxH*b[2]*wob;ctx.fillStyle=b[1]+',.85)';ctx.fillRect(x,base-hh,bw,hh);
+      ctx.fillStyle=b[1]+',1)';ctx.font='600 '+Math.max(9,w*0.021)+'px IBM Plex Sans,sans-serif';ctx.textAlign='center';ctx.fillText(b[0],x+bw/2,base+15);sum+=hh;
+      ctx.fillStyle='rgba(120,125,135,.8)';ctx.font='700 '+Math.max(12,w*0.038)+'px JetBrains Mono,monospace';ctx.fillText(i<bars.length-1?'+':'=',x+bw+gap/2,base-maxH*0.22);x+=bw+gap;});
+    const resH=Math.min(maxH,sum*0.62);ctx.fillStyle='rgba(70,75,85,.9)';ctx.fillRect(x,base-resH,bw,resH);
+    ctx.fillStyle='rgba(70,75,85,1)';ctx.font='600 '+Math.max(9,w*0.021)+'px IBM Plex Sans,sans-serif';ctx.textAlign='center';ctx.fillText('total',x+bw/2,base+15);
+    cap(w,h,'loss = policy + vf·value + ent·entropy');
+  }
+  // 6) gradient descent — one small Adam step
+  function drawDescent(w,h,now){
+    const x0=w*0.16,x1=w*0.84,cx=(x0+x1)/2,yTop=h*0.18,yBot=h*0.68,A=(yBot-yTop)/Math.pow((x1-x0)/2,2),Y=x=>yBot-A*Math.pow(x-cx,2);
+    ctx.strokeStyle='rgba(47,109,240,.85)';ctx.lineWidth=2.4;ctx.beginPath();for(let x=x0;x<=x1;x+=2){const y=Y(x);x===x0?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.stroke();
+    ctx.fillStyle='rgba(31,157,87,1)';ctx.beginPath();ctx.arc(cx,Y(cx),5,0,7);ctx.fill();
+    ctx.fillStyle='rgba(120,125,135,.9)';ctx.font='600 '+Math.max(9,w*0.024)+'px IBM Plex Sans,sans-serif';ctx.textAlign='center';ctx.fillText('min loss',cx,Y(cx)+18);
+    const k=Math.floor((((now-t0)%3600)/3600)*6);let px=x0+(x1-x0)*0.06;for(let i=0;i<k;i++){px+=(cx-px)*0.45;}
+    ctx.fillStyle='rgba(239,108,46,1)';ctx.beginPath();ctx.arc(px,Y(px),8,0,7);ctx.fill();
+    cap(w,h,'backprop + Adam: one small step downhill');
+  }
+  function draw(now){requestAnimationFrame(draw);if(!visible)return;const r=cv.getBoundingClientRect(),w=r.width,h=r.height;ctx.clearRect(0,0,w,h);const step=+(slide.dataset.cur||1);
+    if(step===1)drawRescore(w,h,now);else if(step===2)drawRatio(w,h,now);else if(step===3)drawClip(w,h,now);else if(step===4)drawValueLoss(w,h,now);else if(step===5)drawTotalLoss(w,h,now);else drawDescent(w,h,now);}
+  requestAnimationFrame(draw);
+})();
+</script>
+
+<!-- ===== GAE backward-pass diagram — synced to the highlighted code step ===== -->
+<script>
+(function(){
+  const cv=document.getElementById('gaeCanvas'); if(!cv) return;
+  const slide=cv.closest('.slide'); const ctx=cv.getContext('2d'); const N=6;
+  function resize(){const r=cv.getBoundingClientRect();const dpr=Math.min(window.devicePixelRatio||1,2);cv.width=Math.max(1,r.width*dpr);cv.height=Math.max(1,r.height*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);}
+  let visible=true;
+  new IntersectionObserver(es=>es.forEach(e=>{if(e.target===slide){visible=e.isIntersecting;if(visible)resize();}}),{threshold:0.15}).observe(slide);
+  window.addEventListener('resize',resize); resize();
+  const t0=performance.now();
+  function cap(w,h,txt){ctx.fillStyle='rgba(70,75,85,.95)';ctx.font='700 '+Math.max(11,w*0.034)+'px IBM Plex Sans,sans-serif';ctx.textAlign='center';ctx.fillText(txt,w/2,h-7);}
+  function cells(w){const x0=w*0.10,x1=w*0.90,cw=(x1-x0)/N;return {x0,x1,cw,X:i=>x0+cw*(i+0.5)};}
+  // 1) backward sweep over the rollout
+  function drawBackward(w,h,now){
+    const C=cells(w),y=h*0.52,bw=C.cw*0.6,bh=h*0.26,cur=Math.min(N-1,Math.floor((1-((now-t0)%3600)/3600)*N));
+    ctx.strokeStyle='rgba(239,108,46,.85)';ctx.lineWidth=2.4;ctx.beginPath();ctx.moveTo(C.X(N-1),y-bh/2-16);ctx.lineTo(C.X(0)+8,y-bh/2-16);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(C.X(0)-2,y-bh/2-16);ctx.lineTo(C.X(0)+10,y-bh/2-22);ctx.lineTo(C.X(0)+10,y-bh/2-10);ctx.closePath();ctx.fillStyle='rgba(239,108,46,.85)';ctx.fill();
+    ctx.fillStyle='rgba(239,108,46,1)';ctx.textAlign='center';ctx.font='600 '+Math.max(9,w*0.024)+'px IBM Plex Sans,sans-serif';ctx.fillText('backward: future → past',w/2,y-bh/2-26);
+    for(let i=0;i<N;i++){const x=C.X(i),active=i===cur;
+      ctx.fillStyle=active?'rgba(47,109,240,.16)':'rgba(150,155,165,.08)';ctx.fillRect(x-bw/2,y-bh/2,bw,bh);
+      ctx.strokeStyle=active?'rgba(47,109,240,.9)':'rgba(180,185,195,.6)';ctx.lineWidth=active?2:1;ctx.strokeRect(x-bw/2,y-bh/2,bw,bh);
+      ctx.fillStyle='rgba(120,125,135,.9)';ctx.font='600 '+Math.max(8,w*0.02)+'px JetBrains Mono,monospace';ctx.fillText('t'+i,x,y+bh/2+14);}
+    cap(w,h,'walk backwards: last step → first');
+  }
+  // 2) delta + γλ carry accumulation
+  function drawAccumulate(w,h,now){
+    const C=cells(w),y=h*0.6,bw=C.cw*0.6,bh=h*0.18,cur=Math.min(N-1,Math.floor((1-((now-t0)%4200)/4200)*N));
+    const dval=i=>0.45+0.4*Math.sin(i*1.25+1);
+    ctx.fillStyle='rgba(47,109,240,1)';ctx.textAlign='left';ctx.font='600 '+Math.max(9,w*0.022)+'px JetBrains Mono,monospace';ctx.fillText('δ',C.x0,y-bh/2-6-h*0.24);
+    for(let i=0;i<N;i++){const x=C.X(i),active=i===cur,dh=dval(i)*h*0.22;
+      ctx.fillStyle='rgba(47,109,240,'+(active?.95:.35)+')';ctx.fillRect(x-bw*0.22,y-bh/2-6-dh,bw*0.44,dh);
+      ctx.fillStyle=active?'rgba(31,157,87,.16)':'rgba(150,155,165,.08)';ctx.fillRect(x-bw/2,y-bh/2,bw,bh);
+      ctx.strokeStyle=active?'rgba(31,157,87,.9)':'rgba(180,185,195,.5)';ctx.lineWidth=active?2:1;ctx.strokeRect(x-bw/2,y-bh/2,bw,bh);}
+    if(cur<N-1){const xf=C.X(cur+1),xt=C.X(cur)+bw*0.32;ctx.strokeStyle='rgba(239,108,46,.85)';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(xf,y);ctx.lineTo(xt,y);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(xt,y);ctx.lineTo(xt+9,y-5);ctx.lineTo(xt+9,y+5);ctx.closePath();ctx.fillStyle='rgba(239,108,46,.85)';ctx.fill();
+      ctx.fillStyle='rgba(239,108,46,1)';ctx.textAlign='center';ctx.font='600 '+Math.max(8,w*0.02)+'px JetBrains Mono,monospace';ctx.fillText('γλ',(xf+xt)/2,y-7);}
+    cap(w,h,'last_gae = δ + γλ · (carry from the future)');
+  }
+  // 3) advantage + value = returns (two targets)
+  function drawTargets(w,h,now){
+    const C=cells(w),yB=h*0.68,bw=C.cw*0.5,wob=0.7+0.25*Math.sin((now-t0)/800);
+    ctx.fillStyle='rgba(70,75,85,.9)';ctx.textAlign='center';ctx.font='600 '+Math.max(9,w*0.024)+'px IBM Plex Sans,sans-serif';ctx.fillText('advantage (blue) + value (grey) = returns (green box)',w/2,h*0.16);
+    for(let i=0;i<N;i++){const x=C.X(i),vH=(0.35+0.25*Math.sin(i*0.9))*h*0.3,aH=(0.25+0.3*Math.abs(Math.sin(i*1.3+0.5)))*h*0.3*wob;
+      ctx.fillStyle='rgba(150,155,165,.55)';ctx.fillRect(x-bw/2,yB-vH,bw,vH);
+      ctx.fillStyle='rgba(47,109,240,.85)';ctx.fillRect(x-bw/2,yB-vH-aH,bw,aH);
+      ctx.strokeStyle='rgba(31,157,87,.9)';ctx.lineWidth=1.6;ctx.strokeRect(x-bw/2,yB-vH-aH,bw,vH+aH);}
+    cap(w,h,'advantage → Actor · returns → Critic');
+  }
+  function draw(now){requestAnimationFrame(draw);if(!visible)return;const r=cv.getBoundingClientRect(),w=r.width,h=r.height;ctx.clearRect(0,0,w,h);const step=+(slide.dataset.cur||1);if(step===1)drawBackward(w,h,now);else if(step===2)drawAccumulate(w,h,now);else drawTargets(w,h,now);}
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>

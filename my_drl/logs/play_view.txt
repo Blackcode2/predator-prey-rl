@@ -1,0 +1,6 @@
+재생 시작 (device=cuda, model=iter2000, speed=1.0x)
+  Deer?team=0 ← Deer_iter2000.pt (obs=72)
+  Tiger?team=0 ← Tiger_iter2000.pt (obs=50)
+
+Unity 창이 닫혔습니다 — 종료합니다.
+재생 종료. (총 1159 step)

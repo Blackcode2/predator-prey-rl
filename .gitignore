@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Large training artifacts — kept local, too big for GitHub (hundreds of MB)
+*.pt
+*.onnx
+my_drl/checkpoints/
+my_drl/runs/
+results/
+events.out.tfevents.*
+
+# Videos — hosted on YouTube instead of the repo
+*.mp4
+*.webm
+*.mov
+
+# OS junk
+.DS_Store
+Thumbs.db
