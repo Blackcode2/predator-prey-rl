@@ -10,7 +10,7 @@
 
 ## Abstract
 
-This project explores co-evolution in reinforcement learning using a predator-prey setup. A deer and a tiger are each controlled by a separate neural network and trained at the same time in Unity ML-Agents. The core components, Actor-Critic, PPO, and GAE, are all built from scratch in PyTorch. No pre-built RL library is used. After about 2 million steps, a real back-and-forth competition develops. Neither side wins permanently. Each time one side improves, the other side adjusts. The two agents also develop in opposite directions. The deer gets more unpredictable because being predictable means getting caught. The tiger gets more decisive because it needs to commit to a target. Two regularization methods are tested as well, L2 weight decay and Critic dropout. Neither improves the overall performance. The only effect is that the tiger explores less. The baseline was already sufficient without any regularization.
+This project studies reinforcement learning and implements it by using a predator-prey setup. A deer and a tiger are each controlled by a separate neural network and trained at the same time in Unity ML-Agents. The core concepts of reinforcement learning which are Actor-Critic, PPO, and GAE, are all built from scratch in PyTorch. Each tiger and deer are trained for 2 million steps. Through the training, a real back-and-forth competition develops. Neither side wins permanently. Each time one side improves, the other side adjusts. The two agents also develop in opposite directions. The deer gets more unpredictable because predictable means getting caught. The tiger gets more decisive because it needs to commit to a target. Two regularization methods are tested. L2 weight decay and Critic dropout are tested. However, neither improves the overall performance. The only effect is that the tiger explores less which proves the baseline was already sufficient without any regularization.
 
 ---
 
@@ -40,7 +40,7 @@ The deer is faster but sees less. It has speed 6.5, FOV 60°, range 6, and 72-di
 
 ## 4. Experiments
 
-Two experiments are conducted. First is the baseline where both agents are trained simultaneously for 2000 iterations, logging reward and policy entropy. Second is the regularization study with three runs under identical settings which are baseline with none, L2 weight decay with wd 1e-3, and Critic dropout with p 0.2 applied to the value network only. Metrics are average return and policy entropy as a proxy for remaining exploration.
+Two experiments are conducted on this project. The first one is the baseline where both agents are trained simultaneously for 2000 iterations. The second experiment is a regularization study. Three versions are tested under identical settings. The first has no regularization and serves as the baseline. The second adds L2 weight decay with wd 1e-3. The third uses Critic dropout with p 0.2, but only on the value network because applying it to the policy network would distort the PPO ratio and make the comparison unfair. Metrics are average return and policy entropy as a proxy for remaining exploration.
 
 ---
 
@@ -66,7 +66,7 @@ All three runs show similar rewards. Regularization does not improve performance
 
 ## 6. Conclusion
 
-Training two networks against each other from scratch produced a real competition. Neither side wins permanently and each side forces the other to improve. The most clear result is that policy entropy splits by role. The deer becomes more random and the tiger becomes more decisive. Regularization does not change the performance and only makes the tiger explore less. Implementing Actor-Critic, PPO, and GAE from scratch made it possible to understand how each part actually works instead of just using it as a black box.
+With this project, a deep understanding of reinforcement learning was possible. Training two networks against each other produced a competition. Neither side wins permanently and each side forces the other to improve. The most clear result is that policy entropy splits by role. The deer becomes more random and the tiger becomes more decisive. Even though the regularization method applied for the networks, it does not change the performance. The only change was to make the tiger explore less. Also, implementing Actor-Critic, PPO, and GAE from scratch made it possible to understand how each part actually works.
 
 ---
 
@@ -81,27 +81,3 @@ Several things were planned but cut for scope. These include a CNN policy on cam
 1. R. S. Sutton & A. G. Barto, *Reinforcement Learning: An Introduction* (2nd ed.), MIT Press.
 2. J. Schulman et al., "Proximal Policy Optimization Algorithms," 2017.
 3. J. Schulman et al., "High-Dimensional Continuous Control Using Generalized Advantage Estimation," 2016.
-4. Unity ML-Agents Toolkit.
-
----
-
-## Code
-
-```
-my_drl/
-  networks.py   # Actor (Gaussian policy) & Critic (value) — MLP, Tanh, orthogonal init
-  ppo.py        # PPO agent: clipped objective, value + entropy loss, Adam update
-  buffer.py     # rollout buffer + GAE (backward pass)
-  train.py      # simultaneous deer/tiger training loop (on-policy)
-  play.py       # replay a checkpoint in Unity (for demo videos)
-  plot.py       # learning curves (reward.png, overview.png)
-  compare.py    # multi-run comparison (cmp_all3.png)
-```
-
-```bash
-conda activate mlagents
-cd my_drl
-python train.py                 # train
-python plot.py --smooth 15      # plot learning curves
-python play.py --tag iter2000 --steps 600 --wait   # replay final policy
-```
