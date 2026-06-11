@@ -1,5 +1,4 @@
 # Reinforcement Learning with Adversarial Co-Evolution
-### A predator–prey ecosystem where two neural networks learn to outsmart each other
 
 **Student:** 22100077 Kim, Dogyung
 **Course:** Deep Learning — Term Project
