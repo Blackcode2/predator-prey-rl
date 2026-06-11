@@ -1,7 +1,6 @@
 # Reinforcement Learning with Adversarial Co-Evolution
 
 **Student:** 22100077 Kim, Dogyung
-**Course:** Deep Learning — Term Project
 
 ▶️ **Presentation video (~7 min):** [Watch on YouTube](https://youtu.be/9VSJ5kDQ5X0)
 
